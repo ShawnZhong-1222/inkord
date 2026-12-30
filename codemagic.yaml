@@ -1,0 +1,79 @@
+workflows:
+  ios-unsigned-ipa:
+    name: Build Inkord Unsigned iOS IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+      - name: Generate Xcode project
+        script: |
+          set -euo pipefail
+          cd ios
+          xcodegen generate --spec project.yml
+      - name: Run iOS Simulator unit tests
+        script: |
+          set -euo pipefail
+          cd ios
+          SIM_ID="$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devs in sorted(data.get('devices', {}).items(), reverse=True):
+              if 'iOS' not in runtime:
+                  continue
+              for d in devs:
+                  if d.get('isAvailable') and 'iPhone' in d.get('name', ''):
+                      print(d['udid'])
+                      sys.exit(0)
+          sys.exit(1)
+          ")"
+          echo "Using iOS Simulator UDID: $SIM_ID"
+          xcodebuild test \
+            -project Inkord.xcodeproj \
+            -scheme InkordApp \
+            -sdk iphonesimulator \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -derivedDataPath "$PWD/build/DerivedDataSim" \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Build unsigned iOS app and widget extension
+        script: |
+          set -euo pipefail
+          cd ios
+          xcodebuild \
+            -project Inkord.xcodeproj \
+            -scheme InkordApp \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath "$PWD/build/DerivedData" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+      - name: Package unsigned IPA
+        script: |
+          set -euo pipefail
+          cd ios
+          APP_VER="$(awk -F'"' '/MARKETING_VERSION:/ {print $2; exit}' project.yml)"
+          IPA_NAME="Inkord-iOS-v${APP_VER}-unsigned.ipa"
+          APP_PATH="$PWD/build/DerivedData/Build/Products/Release-iphoneos/Inkord.app"
+          WIDGET_PATH="$APP_PATH/PlugIns/InkordWidget.appex"
+          test -d "$APP_PATH"
+          test -d "$WIDGET_PATH"
+          rm -rf "$PWD/build/Payload" "$PWD/build/$IPA_NAME"
+          mkdir -p "$PWD/build/Payload"
+          cp -R "$APP_PATH" "$PWD/build/Payload/Inkord.app"
+          codesign --force --sign - --entitlements "$PWD/InkordWidget/InkordWidget.entitlements" \
+            "$PWD/build/Payload/Inkord.app/PlugIns/InkordWidget.appex"
+          codesign --force --sign - --entitlements "$PWD/InkordApp/InkordApp.entitlements" \
+            "$PWD/build/Payload/Inkord.app"
+          (cd "$PWD/build" && zip -r -y "$IPA_NAME" Payload)
+          ls -lh "$PWD/build/$IPA_NAME"
+    artifacts:
+      - ios/build/*.ipa
