@@ -1,0 +1,14 @@
+.DS_Store
+*.ipa
+*.apk
+*.jks
+*.keystore
+build/
+dist/
+.gradle/
+.idea/
+ios/Inkord.xcodeproj/
+ios/build/
+android/build/
+android/app/build/
+android/local.properties

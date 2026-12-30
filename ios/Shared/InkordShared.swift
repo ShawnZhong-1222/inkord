@@ -1,0 +1,648 @@
+import AppIntents
+import Foundation
+import SwiftUI
+import WidgetKit
+
+// MARK: - App & Home Screen Widget Synchronized Appearance + Theme
+
+enum InkordAppearanceMode: String, Codable, CaseIterable, Identifiable {
+    case system = "system"
+    case light = "light"
+    case dark = "dark"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .system: return "跟随系统"
+        case .light: return "浅色"
+        case .dark: return "深色"
+        }
+    }
+
+    var preferredColorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    func resolvedScheme(system: ColorScheme) -> ColorScheme {
+        preferredColorScheme ?? system
+    }
+}
+
+enum InkordThemeStyle: String, Codable, CaseIterable, Identifiable {
+    case ink = "ink"
+    case bamboo = "bamboo"
+    case ocean = "ocean"
+    case amber = "amber"
+    case plum = "plum"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .ink: return "水墨黑白"
+        case .bamboo: return "青竹森绿"
+        case .ocean: return "深海蔚蓝"
+        case .amber: return "暖橘焦糖"
+        case .plum: return "暮紫霞光"
+        }
+    }
+
+    var swatchColor: Color {
+        switch self {
+        case .ink: return Color(red: 0.16, green: 0.17, blue: 0.20)
+        case .bamboo: return Color(red: 0.16, green: 0.56, blue: 0.40)
+        case .ocean: return Color(red: 0.14, green: 0.46, blue: 0.86)
+        case .amber: return Color(red: 0.86, green: 0.46, blue: 0.16)
+        case .plum: return Color(red: 0.56, green: 0.34, blue: 0.82)
+        }
+    }
+
+    func accentColor(for scheme: ColorScheme) -> Color {
+        switch self {
+        case .ink:
+            return scheme == .dark ? Color(red: 0.94, green: 0.95, blue: 0.96) : Color(red: 0.11, green: 0.12, blue: 0.15)
+        case .bamboo:
+            return scheme == .dark ? Color(red: 0.32, green: 0.78, blue: 0.58) : Color(red: 0.12, green: 0.50, blue: 0.35)
+        case .ocean:
+            return scheme == .dark ? Color(red: 0.42, green: 0.70, blue: 0.98) : Color(red: 0.12, green: 0.44, blue: 0.84)
+        case .amber:
+            return scheme == .dark ? Color(red: 0.96, green: 0.62, blue: 0.28) : Color(red: 0.82, green: 0.42, blue: 0.12)
+        case .plum:
+            return scheme == .dark ? Color(red: 0.74, green: 0.56, blue: 0.96) : Color(red: 0.52, green: 0.28, blue: 0.78)
+        }
+    }
+
+    var tintColor: Color {
+        switch self {
+        case .ink: return .primary
+        case .bamboo: return Color(red: 0.16, green: 0.58, blue: 0.42)
+        case .ocean: return Color(red: 0.16, green: 0.48, blue: 0.88)
+        case .amber: return Color(red: 0.88, green: 0.48, blue: 0.16)
+        case .plum: return Color(red: 0.58, green: 0.36, blue: 0.86)
+        }
+    }
+
+    func widgetPaper(for scheme: ColorScheme) -> Color {
+        switch (self, scheme) {
+        case (.ink, .dark): return Color(red: 0.09, green: 0.10, blue: 0.095)
+        case (.ink, _): return Color(red: 0.96, green: 0.96, blue: 0.945)
+        case (.bamboo, .dark): return Color(red: 0.07, green: 0.12, blue: 0.10)
+        case (.bamboo, _): return Color(red: 0.93, green: 0.97, blue: 0.95)
+        case (.ocean, .dark): return Color(red: 0.07, green: 0.10, blue: 0.15)
+        case (.ocean, _): return Color(red: 0.93, green: 0.96, blue: 0.99)
+        case (.amber, .dark): return Color(red: 0.14, green: 0.10, blue: 0.07)
+        case (.amber, _): return Color(red: 0.99, green: 0.96, blue: 0.92)
+        case (.plum, .dark): return Color(red: 0.11, green: 0.08, blue: 0.15)
+        case (.plum, _): return Color(red: 0.96, green: 0.94, blue: 0.99)
+        }
+    }
+
+    func widgetCard(for scheme: ColorScheme) -> Color {
+        switch (self, scheme) {
+        case (.ink, .dark): return Color(red: 0.145, green: 0.155, blue: 0.15)
+        case (.bamboo, .dark): return Color(red: 0.11, green: 0.18, blue: 0.15)
+        case (.ocean, .dark): return Color(red: 0.11, green: 0.15, blue: 0.22)
+        case (.amber, .dark): return Color(red: 0.20, green: 0.15, blue: 0.11)
+        case (.plum, .dark): return Color(red: 0.17, green: 0.13, blue: 0.22)
+        default: return Color.white
+        }
+    }
+}
+
+enum InkordConfig {
+    static let defaultBaseURLString = "https://your-inkord-hub.example.com"
+    static let baseURL = URL(string: defaultBaseURLString)!
+    static var allowedHosts: Set<String> {
+        var hosts: Set<String> = []
+        if let h = baseURL.host?.lowercased(), !h.isEmpty { hosts.insert(h) }
+        if let saved = UserDefaults.standard.string(forKey: "inkord.v5.hubURL"),
+           let u = URL(string: saved.trimmingCharacters(in: .whitespacesAndNewlines)),
+           let h = u.host?.lowercased(), !h.isEmpty {
+            hosts.insert(h)
+        }
+        return hosts
+    }
+    static let defaultGroupID = "group.com.zhshly01.inkord"
+
+    /// SideStore / AltStore / BariStore rewrites App Groups during free Apple ID signing and writes
+    /// the effective group identifier into `ALTAppGroups` in Info.plist.
+    static var resolvedGroupID: String {
+        if let groups = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] {
+            for id in groups where !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) != nil {
+                    return id
+                }
+            }
+            if let first = groups.first, !first.isEmpty {
+                return first
+            }
+        }
+        return defaultGroupID
+    }
+}
+
+struct InkordSummary: Codable, Equatable {
+    struct TodoItem: Codable, Equatable {
+        let title: String
+        let kind: String
+        let time: String
+        let done: Bool
+    }
+
+    struct TodoSummary: Codable, Equatable {
+        let available: Bool
+        let openCount: Int
+        let doneCount: Int
+        let eventCount: Int
+        let items: [TodoItem]
+    }
+
+    struct DishItem: Codable, Equatable {
+        let name: String
+        let qty: Int
+    }
+
+    struct MealEntry: Codable, Equatable {
+        let meal: String
+        let status: String
+        let attention: Bool
+        let decide: Bool
+        let dishes: [DishItem]
+    }
+
+    struct KitchenSummary: Codable, Equatable {
+        let available: Bool
+        let meals: [MealEntry]
+    }
+
+    struct ServerSummary: Codable, Equatable {
+        let available: Bool
+        let ok: Bool
+        let stale: Bool
+        let cpu: Int?
+        let ram: Int?
+        let alerts: [String]
+        let sampledAt: Double?
+    }
+
+    struct PersonalWidgetSummary: Codable, Equatable {
+        let monthExpenseYuan: String
+        let openReminders: Int
+        let latestSleep: String
+    }
+
+    // MARK: - Rich v4.4 Widget Data Payloads (All Optional for Backward Compatibility)
+
+    struct LedgerRecentItem: Codable, Equatable, Identifiable {
+        let id: String
+        let icon: String
+        let title: String
+        let note: String
+        let account: String
+        let amountYuan: String
+        let kind: String // "expense" | "income" | "transfer"
+        let dayHm: String
+    }
+
+    struct LedgerCategoryRankItem: Codable, Equatable, Identifiable {
+        let id: String
+        let icon: String
+        let name: String
+        let amountYuan: String
+        let percent: Double
+    }
+
+    struct LedgerAccountSnapshot: Codable, Equatable, Identifiable {
+        let id: String
+        let icon: String
+        let name: String
+        let balanceYuan: String
+        let isCredit: Bool
+    }
+
+    struct LedgerWidgetData: Codable, Equatable {
+        let bookName: String
+        let bookIcon: String
+        let monthLabel: String
+        let todayExpenseYuan: String
+        let monthExpenseYuan: String
+        let monthIncomeYuan: String
+        let monthBalanceYuan: String
+        let budgetYuan: String
+        let budgetRemainYuan: String
+        let budgetRatio: Double
+        let isOverBudget: Bool
+        let netAssetsYuan: String
+        let totalAssetsYuan: String
+        let totalDebtYuan: String
+        let recentEntries: [LedgerRecentItem]
+        let topCategories: [LedgerCategoryRankItem]
+        let topAccounts: [LedgerAccountSnapshot]
+    }
+
+    struct ReminderWidgetItem: Codable, Equatable, Identifiable {
+        let id: String
+        let title: String
+        let listName: String
+        let dueDate: String
+        var dueTime: String? = nil
+        var repeatLabel: String? = nil
+        var isToday: Bool? = nil
+        var isOverdue: Bool? = nil
+
+        init(
+            id: String,
+            title: String,
+            listName: String,
+            dueDate: String,
+            dueTime: String? = nil,
+            repeatLabel: String? = nil,
+            isToday: Bool? = nil,
+            isOverdue: Bool? = nil
+        ) {
+            self.id = id
+            self.title = title
+            self.listName = listName
+            self.dueDate = dueDate
+            self.dueTime = dueTime
+            self.repeatLabel = repeatLabel
+            self.isToday = isToday
+            self.isOverdue = isOverdue
+        }
+
+        func isTodayItem(summaryDay: String) -> Bool {
+            if let explicit = isToday { return explicit }
+            let d = dueDate.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !d.isEmpty else { return false }
+            let todayShort = summaryDay.count >= 10 ? String(summaryDay.dropFirst(5)) : summaryDay
+            if d.count == 5 && todayShort.count == 5 { return d <= todayShort }
+            return d <= summaryDay
+        }
+    }
+
+    struct WikiNoteWidgetItem: Codable, Equatable, Identifiable {
+        let id: String
+        let title: String
+        let folder: String
+        let snippet: String
+        let pinned: Bool
+        let updatedText: String
+    }
+
+    struct CalendarDayBadge: Codable, Equatable {
+        let day: String    // YYYY-MM-DD
+        let badge: String  // "休" | "班" | "工" | "行"
+        let kind: String   // "holiday" | "off" | "workday" | "event"
+        let title: String
+    }
+
+    let day: String
+    let weekday: String
+    let generatedAt: Double
+    let version: String?
+    let todos: TodoSummary
+    let kitchen: KitchenSummary
+    let server: ServerSummary
+    let personal: PersonalWidgetSummary?
+    let ledger: LedgerWidgetData?
+    let reminderItems: [ReminderWidgetItem]?
+    let wikiNotes: [WikiNoteWidgetItem]?
+    let calendarMarkedDays: [String]?
+    let calendarBadges: [CalendarDayBadge]?
+
+    init(
+        day: String,
+        weekday: String,
+        generatedAt: Double,
+        version: String?,
+        todos: TodoSummary,
+        kitchen: KitchenSummary,
+        server: ServerSummary,
+        personal: PersonalWidgetSummary?,
+        ledger: LedgerWidgetData? = nil,
+        reminderItems: [ReminderWidgetItem]? = nil,
+        wikiNotes: [WikiNoteWidgetItem]? = nil,
+        calendarMarkedDays: [String]? = nil,
+        calendarBadges: [CalendarDayBadge]? = nil
+    ) {
+        self.day = day
+        self.weekday = weekday
+        self.generatedAt = generatedAt
+        self.version = version
+        self.todos = todos
+        self.kitchen = kitchen
+        self.server = server
+        self.personal = personal
+        self.ledger = ledger
+        self.reminderItems = reminderItems
+        self.wikiNotes = wikiNotes
+        self.calendarMarkedDays = calendarMarkedDays
+        self.calendarBadges = calendarBadges
+    }
+
+    var shortDate: String {
+        let parts = day.split(separator: "-")
+        if parts.count == 3 {
+            return "\(parts[1])/\(parts[2])"
+        }
+        return day
+    }
+
+    var updatedTimeText: String {
+        let date = Date(timeIntervalSince1970: generatedAt / 1000.0)
+        let fmt = DateFormatter()
+        fmt.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
+        fmt.dateFormat = "HH:mm"
+        return fmt.string(from: date)
+    }
+
+    static let placeholder = InkordSummary(
+        day: "2026-12-30",
+        weekday: "周三",
+        generatedAt: Date().timeIntervalSince1970 * 1000.0,
+        version: "5.7.0",
+        todos: TodoSummary(
+            available: true,
+            openCount: 2,
+            doneCount: 1,
+            eventCount: 1,
+            items: [
+                TodoItem(title: "核对本周资料归档", kind: "todo", time: "10:00", done: false),
+                TodoItem(title: "晚间整理知识库", kind: "event", time: "20:00", done: false),
+                TodoItem(title: "补充采购清单", kind: "todo", time: "", done: false)
+            ]
+        ),
+        kitchen: KitchenSummary(
+            available: true,
+            meals: [
+                MealEntry(
+                    meal: "晚餐",
+                    status: "已接单",
+                    attention: false,
+                    decide: false,
+                    dishes: [
+                        DishItem(name: "番茄炒蛋", qty: 1),
+                        DishItem(name: "青椒肉丝", qty: 1)
+                    ]
+                )
+            ]
+        ),
+        server: ServerSummary(
+            available: false,
+            ok: true,
+            stale: false,
+            cpu: nil,
+            ram: nil,
+            alerts: [],
+            sampledAt: nil
+        ),
+        personal: PersonalWidgetSummary(
+            monthExpenseYuan: "1680.50",
+            openReminders: 2,
+            latestSleep: ""
+        ),
+        ledger: LedgerWidgetData(
+            bookName: "个人账本",
+            bookIcon: "icon:book",
+            monthLabel: "12月",
+            todayExpenseYuan: "45.50",
+            monthExpenseYuan: "1680.50",
+            monthIncomeYuan: "6500.00",
+            monthBalanceYuan: "4819.50",
+            budgetYuan: "3000.00",
+            budgetRemainYuan: "1319.50",
+            budgetRatio: 0.56,
+            isOverBudget: false,
+            netAssetsYuan: "5465.52",
+            totalAssetsYuan: "8162.35",
+            totalDebtYuan: "2696.83",
+            recentEntries: [
+                LedgerRecentItem(id: "r1", icon: "icon:meal", title: "餐饮 · 三餐", note: "午饭", account: "日用卡", amountYuan: "25.50", kind: "expense", dayHm: "12-29 12:15"),
+                LedgerRecentItem(id: "r2", icon: "icon:drink", title: "餐饮 · 饮料", note: "瑞幸咖啡", account: "微信", amountYuan: "19.90", kind: "expense", dayHm: "12-29 09:30"),
+                LedgerRecentItem(id: "r3", icon: "icon:metro", title: "交通 · 地铁", note: "通勤", account: "支付宝", amountYuan: "6.00", kind: "expense", dayHm: "12-28 18:40")
+            ],
+            topCategories: [
+                LedgerCategoryRankItem(id: "c1", icon: "icon:food", name: "餐饮", amountYuan: "860.00", percent: 0.51),
+                LedgerCategoryRankItem(id: "c2", icon: "icon:life", name: "生活", amountYuan: "420.50", percent: 0.25),
+                LedgerCategoryRankItem(id: "c3", icon: "icon:transit", name: "交通", amountYuan: "210.00", percent: 0.13),
+                LedgerCategoryRankItem(id: "c4", icon: "icon:fun", name: "娱乐", amountYuan: "190.00", percent: 0.11)
+            ],
+            topAccounts: [
+                LedgerAccountSnapshot(id: "a1", icon: "icon:bank", name: "存钱卡", balanceYuan: "6000.00", isCredit: false),
+                LedgerAccountSnapshot(id: "a2", icon: "icon:alipay", name: "余额宝", balanceYuan: "1000.00", isCredit: false),
+                LedgerAccountSnapshot(id: "a3", icon: "icon:bank", name: "日用卡", balanceYuan: "1148.35", isCredit: false),
+                LedgerAccountSnapshot(id: "a4", icon: "icon:credit", name: "白条", balanceYuan: "-2696.83", isCredit: true)
+            ]
+        ),
+        reminderItems: [
+            ReminderWidgetItem(id: "rem1", title: "续签墨序 App 证书", listName: "提醒事项", dueDate: "12-30", isToday: true, isOverdue: false),
+            ReminderWidgetItem(id: "rem2", title: "买猫砂和猫粮", listName: "采购", dueDate: "01-08", isToday: false, isOverdue: false)
+        ],
+        wikiNotes: [
+            WikiNoteWidgetItem(id: "w1", title: "本周待办与复盘", folder: "日常", snippet: "整理本月账单分类、更新小组件布局、备忘清单…", pinned: true, updatedText: "12-29"),
+            WikiNoteWidgetItem(id: "w2", title: "手冲咖啡比例笔记", folder: "生活", snippet: "粉水比 1:15，92°C 水温，闷蒸 30 秒…", pinned: false, updatedText: "12-28")
+        ]
+    )
+}
+
+enum InkordStore {
+    private static let defaultsKey = "inkord.widget.summary.v1"
+    private static let fileName = "inkord-widget-summary.json"
+
+    private static var containerFileURL: URL? {
+        FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: InkordConfig.resolvedGroupID)?
+            .appendingPathComponent(fileName)
+    }
+
+    @discardableResult
+    static func save(jsonData: Data) -> Bool {
+        guard (try? JSONDecoder().decode(InkordSummary.self, from: jsonData)) != nil else {
+            return false
+        }
+        var wrote = false
+        if let fileURL = containerFileURL {
+            if (try? jsonData.write(to: fileURL, options: .atomic)) != nil {
+                wrote = true
+            }
+        }
+        if let defaults = UserDefaults(suiteName: InkordConfig.resolvedGroupID) {
+            defaults.set(jsonData, forKey: defaultsKey)
+            wrote = true
+        }
+        return wrote
+    }
+
+    static func load() -> InkordSummary? {
+        if let fileURL = containerFileURL,
+           let data = try? Data(contentsOf: fileURL),
+           let decoded = try? JSONDecoder().decode(InkordSummary.self, from: data) {
+            return decoded
+        }
+        if let defaults = UserDefaults(suiteName: InkordConfig.resolvedGroupID),
+           let data = defaults.data(forKey: defaultsKey),
+           let decoded = try? JSONDecoder().decode(InkordSummary.self, from: data) {
+            return decoded
+        }
+        return nil
+    }
+
+    private static let completedQueueKey = "inkord.widget.completedReminders.v1"
+
+    static func consumeWidgetCompletedReminderIds() -> [String] {
+        guard let defaults = UserDefaults(suiteName: InkordConfig.resolvedGroupID) else { return [] }
+        let ids = defaults.stringArray(forKey: completedQueueKey) ?? []
+        if !ids.isEmpty {
+            defaults.removeObject(forKey: completedQueueKey)
+        }
+        return ids
+    }
+
+    static func markReminderCompletedFromWidget(id: String) {
+        if let defaults = UserDefaults(suiteName: InkordConfig.resolvedGroupID) {
+            var q = defaults.stringArray(forKey: completedQueueKey) ?? []
+            if !q.contains(id) {
+                q.append(id)
+                defaults.set(q, forKey: completedQueueKey)
+            }
+        }
+        if let current = load() {
+            let completedItem = (current.reminderItems ?? []).first(where: { $0.id == id })
+            let remaining = (current.reminderItems ?? []).filter { $0.id != id }
+            let nextOpen = max(0, (current.personal?.openReminders ?? remaining.count) - 1)
+            let updatedPersonal = InkordSummary.PersonalWidgetSummary(
+                monthExpenseYuan: current.personal?.monthExpenseYuan ?? "0.00",
+                openReminders: min(nextOpen, remaining.count == 0 ? 0 : nextOpen),
+                latestSleep: current.personal?.latestSleep ?? ""
+            )
+            let wasToday = completedItem?.isTodayItem(summaryDay: current.day) ?? false
+            let updatedTodos: InkordSummary.TodoSummary = {
+                guard wasToday, let title = completedItem?.title else { return current.todos }
+                let filtered = current.todos.items.filter { $0.title != title }
+                return InkordSummary.TodoSummary(
+                    available: current.todos.available,
+                    openCount: max(0, current.todos.openCount - 1),
+                    doneCount: current.todos.doneCount + 1,
+                    eventCount: current.todos.eventCount,
+                    items: filtered
+                )
+            }()
+            let updated = InkordSummary(
+                day: current.day,
+                weekday: current.weekday,
+                generatedAt: Date().timeIntervalSince1970 * 1000.0,
+                version: current.version,
+                todos: updatedTodos,
+                kitchen: current.kitchen,
+                server: current.server,
+                personal: updatedPersonal,
+                ledger: current.ledger,
+                reminderItems: remaining,
+                wikiNotes: current.wikiNotes,
+                calendarMarkedDays: current.calendarMarkedDays
+            )
+            if let data = try? JSONEncoder().encode(updated) {
+                save(jsonData: data)
+            }
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    // MARK: - Appearance & Theme Persistence (Shared Across App & All Widgets)
+
+    private static let appearanceKey = "inkord.v5.appearanceMode"
+    private static let themeKey = "inkord.v5.themeStyle"
+
+    static func saveAppearanceMode(_ mode: InkordAppearanceMode) {
+        UserDefaults.standard.set(mode.rawValue, forKey: appearanceKey)
+        if let defaults = UserDefaults(suiteName: InkordConfig.resolvedGroupID) {
+            defaults.set(mode.rawValue, forKey: appearanceKey)
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    static func loadAppearanceMode() -> InkordAppearanceMode {
+        let raw = UserDefaults(suiteName: InkordConfig.resolvedGroupID)?.string(forKey: appearanceKey)
+            ?? UserDefaults.standard.string(forKey: appearanceKey)
+            ?? InkordAppearanceMode.system.rawValue
+        return InkordAppearanceMode(rawValue: raw) ?? .system
+    }
+
+    static func saveThemeStyle(_ style: InkordThemeStyle) {
+        UserDefaults.standard.set(style.rawValue, forKey: themeKey)
+        if let defaults = UserDefaults(suiteName: InkordConfig.resolvedGroupID) {
+            defaults.set(style.rawValue, forKey: themeKey)
+        }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    static func loadThemeStyle() -> InkordThemeStyle {
+        let raw = UserDefaults(suiteName: InkordConfig.resolvedGroupID)?.string(forKey: themeKey)
+            ?? UserDefaults.standard.string(forKey: themeKey)
+            ?? InkordThemeStyle.ink.rawValue
+        return InkordThemeStyle(rawValue: raw) ?? .ink
+    }
+}
+
+struct CompleteReminderWidgetIntent: AppIntent {
+    static var title: LocalizedStringResource = "在桌面小组件勾选完成提醒"
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "提醒 ID")
+    var reminderId: String
+
+    init() { self.reminderId = "" }
+    init(reminderId: String) { self.reminderId = reminderId }
+
+    func perform() async throws -> some IntentResult {
+        if !reminderId.isEmpty {
+            InkordStore.markReminderCompletedFromWidget(id: reminderId)
+        }
+        return .result()
+    }
+}
+
+enum InkordRoute {
+    struct Shortcut: Identifiable {
+        let id: String
+        let title: String
+        let symbol: String
+        let path: String
+    }
+
+    static let shortcuts: [Shortcut] = [
+        Shortcut(id: "ledger_add", title: "记一笔", symbol: "plus.circle.fill", path: "/wiki/personal#ledger-add"),
+        Shortcut(id: "ledger", title: "账单", symbol: "yensign.circle", path: "/wiki/personal#ledger"),
+        Shortcut(id: "wiki", title: "知识库", symbol: "book.closed", path: "/wiki"),
+        Shortcut(id: "chat", title: "对话", symbol: "sparkles", path: "/wiki/chat")
+    ]
+
+    static func deepLinkURL(path: String) -> URL {
+        var components = URLComponents()
+        components.scheme = "inkord"
+        components.host = "open"
+        components.queryItems = [URLQueryItem(name: "path", value: path)]
+        return components.url ?? URL(string: "inkord://open?path=/wiki/today")!
+    }
+
+    static func resolveDeepLink(_ url: URL) -> URL? {
+        guard url.scheme?.lowercased() == "inkord" else { return nil }
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let rawPath = components.queryItems?.first(where: { $0.name == "path" })?.value else {
+            return InkordConfig.baseURL.appendingPathComponent("wiki/today")
+        }
+        let cleaned = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard cleaned.hasPrefix("/"),
+              !cleaned.hasPrefix("//"),
+              !cleaned.contains(".."),
+              !cleaned.contains("\\") else {
+            return nil
+        }
+        return URL(string: cleaned, relativeTo: InkordConfig.baseURL)?.absoluteURL
+    }
+}

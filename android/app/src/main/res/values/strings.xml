@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">墨序</string>
+    <string name="widget_name">墨序今日摘要</string>
+    <string name="widget_description">展示今日待办与日程、小厨房餐单、服务器状态及快捷入口</string>
+</resources>

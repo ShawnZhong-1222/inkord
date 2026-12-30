@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/calWidgetRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="horizontal"
+    android:baselineAligned="false"
+    android:padding="10dp">
+
+    <!-- Left: Crisp Mini Month Calendar Bitmap -->
+    <LinearLayout
+        android:id="@+id/calWidgetLeftCard"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginEnd="5dp"
+        android:layout_weight="1.15"
+        android:background="@drawable/widget_card"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="6dp">
+
+        <ImageView
+            android:id="@+id/calWidgetImage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="月历"
+            android:scaleType="fitCenter" />
+    </LinearLayout>
+
+    <!-- Right: Unified Reminders List -->
+    <LinearLayout
+        android:id="@+id/calWidgetRightCard"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="5dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_card"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <TextView
+            android:id="@+id/calWidgetTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="提醒事项"
+            android:textColor="@color/ink_text"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/calWidgetBody"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="4dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:lineSpacingExtra="2dp"
+            android:maxLines="8"
+            android:text="今日已清 ✓"
+            android:textColor="@color/ink_text"
+            android:textSize="10.5sp" />
+    </LinearLayout>
+</LinearLayout>
