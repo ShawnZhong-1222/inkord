@@ -1352,6 +1352,7 @@ private fun AiChatScreen(repo: InkordRepository) {
     val scope = rememberCoroutineScope()
     var inputText by remember { mutableStateOf("") }
     var attachedImageB64 by remember { mutableStateOf<String?>(null) }
+    var attachedFileDoc by remember { mutableStateOf<WikiDoc?>(null) }
     var showConvDialog by remember { mutableStateOf(false) }
     var showThinkingMenu by remember { mutableStateOf(false) }
     var showContextMenu by remember { mutableStateOf(false) }
@@ -1362,6 +1363,16 @@ private fun AiChatScreen(repo: InkordRepository) {
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             attachedImageB64 = repo.compressUriToBase64(uri, maxSide = 1280, quality = 72)
+        }
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val imported = repo.importWikiUri(uri, targetFolder = "对话附件")
+            if (imported != null) {
+                attachedFileDoc = imported
+            } else {
+                repo.showToast("读取所选文件失败")
+            }
         }
     }
 
@@ -1697,26 +1708,51 @@ private fun AiChatScreen(repo: InkordRepository) {
                     }
                 }
 
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    IconButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                attachedFileDoc?.let { fDoc ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Outlined.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Text("已附加：${fDoc.title} (${fDoc.format} · ${fDoc.content.length}字)", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { attachedFileDoc = null }, modifier = Modifier.size(24.dp)) {
+                            Icon(Icons.Filled.Cancel, contentDescription = "清除", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Outlined.AttachFile, contentDescription = "附加文件", tint = if (attachedFileDoc != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = "附加图片", tint = if (attachedImageB64 != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     OutlinedTextField(
                         value = inputText,
                         onValueChange = { inputText = it },
-                        placeholder = { Text("吩咐墨序 AI（查手册 / 识图 / 联网 / 记账…）", fontSize = 13.sp) },
+                        placeholder = { Text("吩咐墨序 AI（查手册 / 传文件 / 识图 / 记账…）", fontSize = 13.sp) },
                         maxLines = 4,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.weight(1f)
                     )
                     FilledIconButton(
                         onClick = {
-                            val q = inputText
+                            var q = inputText.trim()
                             val img = attachedImageB64
-                            inputText = ""; attachedImageB64 = null
+                            val fDoc = attachedFileDoc
+                            inputText = ""; attachedImageB64 = null; attachedFileDoc = null
+                            if (fDoc != null) {
+                                val baseQ = q.ifBlank { "请阅读并分析我附上的文件《${fDoc.title}》" }
+                                val snip = fDoc.content.take(10_000)
+                                val bodyNote = if (snip.isBlank()) "（如需深入检索可调用 wiki_read(id=\"${fDoc.id}\")）"
+                                else "已提取正文摘录（知识库ID=${fDoc.id}）：\n```\n$snip\n```"
+                                q = "$baseQ\n\n【用户附加文件：${fDoc.title}｜格式：${fDoc.format}】\n$bodyNote"
+                            }
                             scope.launch { InkordAndroidAgent.send(repo, q, img) }
                         },
-                        enabled = !repo.aiRunning && (inputText.isNotBlank() || attachedImageB64 != null)
+                        enabled = !repo.aiRunning && (inputText.isNotBlank() || attachedImageB64 != null || attachedFileDoc != null)
                     ) {
                         Icon(Icons.Filled.ArrowUpward, contentDescription = "发送")
                     }

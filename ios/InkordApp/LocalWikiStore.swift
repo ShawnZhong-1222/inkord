@@ -155,7 +155,7 @@ enum LocalWikiDisk {
         if ["docx", "xlsx", "pptx", "zip"].contains(lower) {
             return OfficeDocumentExtractor.extractText(from: url, ext: lower, maxChars: 24000)
         }
-        if editableTextExts.contains(lower) || lower == "csv" || lower == "json" {
+        if editableTextExts.contains(lower) || ["csv", "json", "ics", "yaml", "yml", "xml", "log", "html"].contains(lower) {
             if let data = try? Data(contentsOf: url), let decoded = decodeText(data) {
                 return String(decoded.prefix(30000))
             }
@@ -1058,6 +1058,15 @@ final class LocalWikiStore: ObservableObject {
     }
 
     /// Import ANY document/media files (PDF, Word, Excel, PPT, TXT, MD, CSV, Images, etc.)
+    @discardableResult
+    func importSingleFile(url: URL, folder: String = "对话附件") -> WikiNote? {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        let note = Self.importFile(from: url, folder: folder, in: directory)
+        reload()
+        return note
+    }
+
     func importFiles(urls: [URL], folder: String = "文档资料") -> Int {
         var count = 0
         for url in urls {

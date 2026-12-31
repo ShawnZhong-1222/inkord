@@ -67,7 +67,7 @@ object InkFmt {
 object AndroidOfficeExtractor {
     fun extractFromStream(input: InputStream, ext: String, maxChars: Int = 18000): String {
         val low = ext.lowercase(Locale.US)
-        if (low in setOf("md", "markdown", "txt", "csv", "json", "log", "xml")) {
+        if (low in setOf("md", "markdown", "txt", "csv", "json", "ics", "yaml", "yml", "log", "xml", "html")) {
             return input.bufferedReader(Charsets.UTF_8).use { it.readText() }.take(maxChars)
         }
         if (low !in setOf("docx", "xlsx", "pptx", "zip")) return ""
