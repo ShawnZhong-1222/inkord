@@ -12,8 +12,8 @@ android {
         applicationId = "com.zhshly01.inkord"
         minSdk = 28
         targetSdk = 35
-        versionCode = 612
-        versionName = "6.1.2"
+        versionCode = 613
+        versionName = "6.1.3"
 
         // Optimized for OnePlus 13 (Snapdragon 8 Elite, 64-bit arm64-v8a)
         ndk {

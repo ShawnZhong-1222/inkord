@@ -62,11 +62,11 @@ struct WikiNativeView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .studioTile()
                 .padding(.horizontal, 14)
                 .padding(.top, 6)
                 .padding(.bottom, 4)
-                .background(Color(.systemGroupedBackground))
+                .background(StudioBrickPaper())
 
                 if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     folderBar
@@ -117,7 +117,7 @@ struct WikiNativeView: View {
                                         showFileImporter = true
                                     }
                                     .font(.subheadline.weight(.semibold))
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(StudioOutlineButtonStyle())
                                     .tint(.primary)
                                 }
                             }
@@ -145,10 +145,14 @@ struct WikiNativeView: View {
                         }
                     }
                 }
-                .listStyle(.insetGrouped)
+                .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(StudioBrickPaper())
             }
             .navigationTitle("知识库")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -300,6 +304,8 @@ struct WikiNativeView: View {
                         .padding(24)
                         .navigationTitle("导出本地知识库")
                         .navigationBarTitleDisplayMode(.inline)
+                        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+                        .toolbarBackground(.visible, for: .navigationBar)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("完成") { showShareExport = false }
@@ -357,14 +363,14 @@ struct WikiNativeView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
-                        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                        .studioTile()
                 }
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(StudioBrickPaper())
     }
 
     private func folderChip(name: String, count: Int, isCustom: Bool) -> some View {
@@ -374,12 +380,12 @@ struct WikiNativeView: View {
         } label: {
             Text("\(name) \(count)")
                 .font(.caption.weight(active ? .bold : .medium))
-                .foregroundStyle(active ? Color(.systemBackground) : Color.primary)
+                .foregroundStyle(active ? Color.studioFloor : Color.primary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .background(
-                    active ? Color.primary : Color(.secondarySystemGroupedBackground),
-                    in: Capsule()
+                    active ? Color.primary : Color.studioPanel,
+                    in: StudioPixelShape()
                 )
         }
         .buttonStyle(.plain)
@@ -520,7 +526,7 @@ struct WikiNativeView: View {
                         .padding(.vertical, 2)
                         .background(
                             (note.isBinaryDocument ? formatColor(for: note.resolvedExt) : Color.primary).opacity(0.10),
-                            in: Capsule()
+                            in: StudioPixelShape()
                         )
 
                     Text(note.folder)
@@ -528,7 +534,7 @@ struct WikiNativeView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .background(Color.primary.opacity(0.06), in: StudioPixelShape())
 
                     if !note.formattedFileSize.isEmpty && note.isBinaryDocument {
                         Text(note.formattedFileSize)
@@ -754,7 +760,7 @@ struct WikiNoteDetailView: View {
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 7)
-                                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                                .studioTile()
 
                                 Button("搜索") {
                                     runPDFSearch(note: note)
@@ -764,7 +770,7 @@ struct WikiNoteDetailView: View {
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(Color(.systemGroupedBackground))
+                            .background(StudioBrickPaper())
 
                             if !pdfSearchHits.isEmpty {
                                 ScrollView(.horizontal, showsIndicators: false) {
@@ -777,17 +783,17 @@ struct WikiNoteDetailView: View {
                                                 pdfJumpPage = hit.pageNumber
                                             }
                                             .font(.caption2.weight(pdfJumpPage == hit.pageNumber ? .bold : .semibold))
-                                            .foregroundStyle(pdfJumpPage == hit.pageNumber ? Color(.systemBackground) : Color.primary)
+                                            .foregroundStyle(pdfJumpPage == hit.pageNumber ? Color.studioFloor : Color.primary)
                                             .padding(.horizontal, 9)
                                             .padding(.vertical, 4)
-                                            .background(pdfJumpPage == hit.pageNumber ? Color.primary : Color(.secondarySystemGroupedBackground), in: Capsule())
+                                            .background(pdfJumpPage == hit.pageNumber ? Color.primary : Color.studioPanel, in: StudioPixelShape())
                                             .buttonStyle(.plain)
                                         }
                                     }
                                     .padding(.horizontal, 12)
                                     .padding(.bottom, 6)
                                 }
-                                .background(Color(.systemGroupedBackground))
+                                .background(StudioBrickPaper())
                             }
 
                             InlinePDFDocumentView(
@@ -815,7 +821,7 @@ struct WikiNoteDetailView: View {
                                     .font(.caption2.weight(.bold))
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 2)
-                                    .background(Color.primary.opacity(0.08), in: Capsule())
+                                    .background(Color.primary.opacity(0.08), in: StudioPixelShape())
                                 Text(note.folder)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
@@ -827,11 +833,7 @@ struct WikiNoteDetailView: View {
                                 }
                                 Spacer()
                                 if hasExtractedText && !isImageDoc {
-                                    Picker("模式", selection: $binaryReaderMode) {
-                                        Text("原版").tag(0)
-                                        Text("阅读").tag(1)
-                                    }
-                                    .pickerStyle(.segmented)
+                                    StudioSegmented(selection: $binaryReaderMode, choices: [(0, "原版"), (1, "阅读")])
                                     .frame(width: 108)
                                     .controlSize(.mini)
                                 }
@@ -839,24 +841,24 @@ struct WikiNoteDetailView: View {
                                     showQuickLook = true
                                 }
                                 .font(.caption.weight(.semibold))
-                                .buttonStyle(.bordered)
+                                .buttonStyle(StudioOutlineButtonStyle())
                                 .controlSize(.mini)
                                 .tint(.primary)
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
-                            .background(Color(.systemGroupedBackground))
+                            .background(StudioBrickPaper())
 
                             if binaryReaderMode == 1 && hasExtractedText && !isImageDoc {
                                 ScrollView {
                                     MarkdownDocumentView(content: note.content) { _ in }
                                         .padding(14)
                                         .frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                                        .studioTile()
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 10)
                                 }
-                                .background(Color(.systemGroupedBackground))
+                                .background(StudioBrickPaper())
                             } else if isImageDoc, let img = UIImage(contentsOfFile: fileURL.path) {
                                 ScrollView([.horizontal, .vertical]) {
                                     Image(uiImage: img)
@@ -865,7 +867,7 @@ struct WikiNoteDetailView: View {
                                         .frame(maxWidth: .infinity)
                                         .padding(12)
                                 }
-                                .background(Color(.systemGroupedBackground))
+                                .background(StudioBrickPaper())
                             } else {
                                 // Native Apple QuickLook inline renderer (proper Word/Excel/PPT pagination, typography & diagrams)
                                 InlineQuickLookView(url: fileURL)
@@ -888,7 +890,7 @@ struct WikiNoteDetailView: View {
                                             .font(.caption2.weight(.bold))
                                             .padding(.horizontal, 7)
                                             .padding(.vertical, 2)
-                                            .background(Color.primary.opacity(0.08), in: Capsule())
+                                            .background(Color.primary.opacity(0.08), in: StudioPixelShape())
                                         Label(note.folder, systemImage: "folder")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
@@ -907,14 +909,14 @@ struct WikiNoteDetailView: View {
                                                     .font(.caption2.weight(.medium))
                                                     .padding(.horizontal, 8)
                                                     .padding(.vertical, 3)
-                                                    .background(Color.primary.opacity(0.06), in: Capsule())
+                                                    .background(Color.primary.opacity(0.06), in: StudioPixelShape())
                                             }
                                         }
                                     }
                                 }
                                 .padding(14)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                                .studioTile()
 
                                 MarkdownDocumentView(content: note.content) { lineIdx in
                                     wiki.toggleChecklistLine(noteId: note.id, lineIndex: lineIdx)
@@ -922,16 +924,18 @@ struct WikiNoteDetailView: View {
                                 }
                                 .padding(14)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                                .studioTile()
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
                         }
-                        .background(Color(.systemGroupedBackground))
+                        .background(StudioBrickPaper())
                     }
                 }
                 .navigationTitle(note.title)
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Color.studioPanel, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar(.hidden, for: .tabBar)
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarTrailing) {
@@ -1092,7 +1096,7 @@ private struct MarkdownDocumentView: View {
             }
         case .quote(let text):
             HStack(spacing: 10) {
-                RoundedRectangle(cornerRadius: 2)
+                StudioPixelShape()
                     .fill(Color.secondary.opacity(0.45))
                     .frame(width: 3)
                 inlineText(text)
@@ -1107,7 +1111,7 @@ private struct MarkdownDocumentView: View {
                     .padding(10)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+            .background(Color.primary.opacity(0.06), in: StudioPixelShape())
         case .divider:
             Divider().padding(.vertical, 4)
         case .paragraph(let text):
@@ -1210,17 +1214,17 @@ struct WikiNoteEditorSheet: View {
                     TextField(isBinary ? "文档标题" : "笔记标题", text: $title)
                         .font(.headline)
                         .padding(10)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                        .studioTile()
 
                     HStack(spacing: 8) {
                         TextField("文件夹（如 日常 / 文档资料）", text: $folder)
                             .font(.caption)
                             .padding(8)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+                            .studioTile()
                         TextField("标签（逗号分隔）", text: $tagsText)
                             .font(.caption)
                             .padding(8)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+                            .studioTile()
                     }
 
                     if !isBinary {
@@ -1245,16 +1249,18 @@ struct WikiNoteEditorSheet: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(Color(.systemGroupedBackground))
+                .background(StudioBrickPaper())
 
                 TextEditor(text: $content)
                     .font(.system(.body, design: .default))
                     .padding(.horizontal, 10)
                     .scrollContentBackground(.hidden)
-                    .background(Color(.systemBackground))
+                    .background(StudioBrickPaper())
             }
             .navigationTitle(existingNote == nil ? "新建本地笔记" : (isBinary ? "编辑文档信息" : "编辑笔记"))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
@@ -1294,7 +1300,7 @@ struct WikiNoteEditorSheet: View {
         .foregroundStyle(.primary)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+        .studioTile()
         .buttonStyle(.plain)
     }
 }

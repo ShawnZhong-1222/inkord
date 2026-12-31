@@ -30,6 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.GenericShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -52,34 +57,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.io.File
 
-// MARK: - AMOLED-Friendly Monochrome Ink Theme (1:1 Matched with iOS Black/White Ink Aesthetic)
-
-private val InkDarkColors = darkColorScheme(
-    primary = Color(0xFFF5F6F8),
-    onPrimary = Color(0xFF000000),
-    secondary = Color(0xFF9AA3B2),
-    background = Color(0xFF000000),
-    surface = Color(0xFF14161B),
-    surfaceVariant = Color(0xFF1E2128),
-    onBackground = Color(0xFFF5F6F8),
-    onSurface = Color(0xFFF5F6F8),
-    onSurfaceVariant = Color(0xFF9BA4B5),
-    outline = Color(0xFF2B2F3A)
-)
-
-private val InkLightColors = lightColorScheme(
-    primary = Color(0xFF111318),
-    onPrimary = Color(0xFFFFFFFF),
-    secondary = Color(0xFF6B7280),
-    background = Color(0xFFF2F2F7),
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFE5E5EA),
-    onBackground = Color(0xFF111318),
-    onSurface = Color(0xFF111318),
-    onSurfaceVariant = Color(0xFF6B7280),
-    outline = Color(0xFFD1D1D6)
-)
-
+// MARK: - Shared pixel studio palette
 @Composable
 fun InkordTheme(
     appearanceMode: AndroidAppearanceMode = AndroidAppearanceMode.SYSTEM,
@@ -91,9 +69,49 @@ fun InkordTheme(
         AndroidAppearanceMode.LIGHT -> false
         AndroidAppearanceMode.SYSTEM -> isSystemInDarkTheme()
     }
-    MaterialTheme(colorScheme = themeStyle.toColorScheme(isDark), content = content)
+    MaterialTheme(colorScheme = themeStyle.toColorScheme(isDark),
+        shapes = Shapes(extraSmall = RoundedCornerShape(0.dp), small = RoundedCornerShape(0.dp), medium = RoundedCornerShape(0.dp), large = RoundedCornerShape(0.dp), extraLarge = RoundedCornerShape(0.dp)),
+        content = content)
 }
 
+// Shared pixel room surfaces. Long text and photos remain at native resolution.
+val StudioPixel = GenericShape { size, _ ->
+    val c = minOf(5f, size.width / 4f, size.height / 4f)
+    moveTo(c, 0f); lineTo(size.width-c, 0f); lineTo(size.width-c,c); lineTo(size.width,c)
+    lineTo(size.width,size.height-c); lineTo(size.width-c,size.height-c); lineTo(size.width-c,size.height)
+    lineTo(c,size.height); lineTo(c,size.height-c); lineTo(0f,size.height-c); lineTo(0f,c); lineTo(c,c); close()
+}
+fun Modifier.studioBrickPaper(fill: Color, edge: Color): Modifier = drawBehind {
+    drawRect(fill)
+    val row = 24.dp.toPx(); val col = 64.dp.toPx()
+    var y = 0f; var n = 0
+    while (y < size.height) {
+        drawLine(edge.copy(alpha = 0.13f), Offset(0f,y), Offset(size.width,y), 1.dp.toPx())
+        var x = if (n % 2 == 0) 0f else -col/2
+        while (x < size.width) {
+            drawLine(edge.copy(alpha=0.13f),Offset(x,y),Offset(x,y+row),1.dp.toPx()); x += col
+        }
+        y += row; n++
+    }
+}
+@Composable
+fun StudioGlyph(kind: String, modifier: Modifier = Modifier.size(24.dp)) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val rows = when(kind) {
+        "today" -> listOf("01100110","11111111","12222221","13333331","13003031","13333331","13003031","11111111")
+        "ledger" -> listOf("00111100","01222210","12233221","12322321","12233221","12232221","01222210","00111100")
+        "wiki" -> listOf("00000000","01110110","01210121","01210121","01210121","01110110","11111111","11111111")
+        "kitchen" -> listOf("00100100","00100100","00000000","11111110","12222211","12222211","01222100","00111000")
+        else -> listOf("00111100","01111110","11222211","12033021","12222221","11111111","01000010","01000010")
+    }
+    Canvas(modifier) {
+        val unit = minOf(size.width,size.height)/8
+        rows.forEachIndexed { y, row -> row.forEachIndexed { x, v ->
+            val c = when(v) { '1' -> ink; '2' -> Color(0xFFD39A51); '3' -> Color(0xFF7DAA75); else -> Color.Transparent }
+            if (v != '0') drawRect(c,Offset(x*unit,y*unit),Size(unit,unit))
+        } }
+    }
+}
 // MARK: - Single Pixel Studio Scaffold (persistent native room panels)
 
 @Composable
@@ -146,12 +164,12 @@ fun InkordAppRoot(repo: InkordRepository) {
                     .alpha(if (showWorkspace) 1f else 0f)
                     .then(if (showWorkspace) Modifier else Modifier.clearAndSetSemantics {})) {
                     val stageHeight = if (repo.studioPanel == InkTab.AI || maxHeight < 440.dp) 0.dp
-                        else minOf(maxHeight * 0.52f, 460.dp)
-                    Column(Modifier.fillMaxSize()) {
+                        else minOf(maxHeight * 0.49f, 440.dp)
+                    Column(Modifier.fillMaxSize().studioBrickPaper(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.outline)) {
                         Box(Modifier.fillMaxWidth().height(stageHeight)) {
                             PixelStudioScreen(repo = repo, visible = repo.studioPanel == null && stageHeight > 0.dp)
                         }
-                        if (stageHeight > 0.dp) HorizontalDivider()
+                        if (stageHeight > 0.dp) HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.outline)
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             AiChatScreen(repo, embedded = true)
                         }
@@ -260,7 +278,7 @@ private fun StudioRoomPanel(repo: InkordRepository, panel: InkTab) {
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp),
+                .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = { focus.clearFocus(); repo.closeStudioPanel() }, modifier = Modifier.heightIn(min = 44.dp)) {
@@ -268,15 +286,15 @@ private fun StudioRoomPanel(repo: InkordRepository, panel: InkTab) {
                 Text("工作室", fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.weight(1f))
-            Surface(shape = RoundedCornerShape(5.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Surface(shape = StudioPixel, color = MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)) {
                 Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                    StudioGlyph(when(panel) { InkTab.TODAY -> "today"; InkTab.LEDGER -> "ledger"; InkTab.WIKI -> "wiki"; InkTab.KITCHEN -> "kitchen"; else -> "ai" }, Modifier.size(22.dp))
                     Text(room, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        HorizontalDivider(thickness = 0.5.dp)
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.outline)
+        Box(Modifier.weight(1f).fillMaxWidth().studioBrickPaper(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.outline)) {
             when (panel) {
                 InkTab.TODAY -> TodayScreen(repo)
                 InkTab.LEDGER -> LedgerScreen(repo)
@@ -295,13 +313,13 @@ private fun AccountAvatarButton(repo: InkordRepository) {
         if (repo.isLoggedIn && u != null) {
             Box(contentAlignment = Alignment.BottomEnd) {
                 Box(
-                    modifier = Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.size(28.dp).clip(StudioPixel).background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(u.initial, color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(
-                    modifier = Modifier.size(9.dp).clip(CircleShape).background(if (repo.isRealtimeConnected) Color(0xFF22C55E) else Color(0xFFF59E0B))
+                    modifier = Modifier.size(9.dp).clip(StudioPixel).background(if (repo.isRealtimeConnected) Color(0xFF22C55E) else Color(0xFFF59E0B))
                 )
             }
         } else {
@@ -466,7 +484,7 @@ private fun TodayScreen(repo: InkordRepository) {
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = Color(0xFFD93025),
-                                                        modifier = Modifier.clip(CircleShape).background(Color(0xFFD93025).copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp)
+                                                        modifier = Modifier.clip(StudioPixel).background(Color(0xFFD93025).copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp)
                                                     )
                                                 }
                                                 Text(
@@ -480,7 +498,7 @@ private fun TodayScreen(repo: InkordRepository) {
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp)
+                                                        modifier = Modifier.clip(StudioPixel).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp)
                                                     )
                                                 }
                                             }
@@ -521,7 +539,7 @@ private fun TodayScreen(repo: InkordRepository) {
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp)
+                                                        modifier = Modifier.clip(StudioPixel).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp)
                                                     )
                                                 }
                                             }
@@ -619,13 +637,13 @@ private fun TodayScreen(repo: InkordRepository) {
                                                 Column(
                                                     horizontalAlignment = Alignment.CenterHorizontally,
                                                     verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { calSelectedDay = dStr }.padding(vertical = 2.dp, horizontal = 2.dp)
+                                                    modifier = Modifier.clip(StudioPixel).clickable { calSelectedDay = dStr }.padding(vertical = 2.dp, horizontal = 2.dp)
                                                 ) {
                                                     Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                                                         Box(
                                                             modifier = Modifier
                                                                 .size(30.dp)
-                                                                .clip(CircleShape)
+                                                                .clip(StudioPixel)
                                                                 .background(
                                                                     when {
                                                                         isSel -> MaterialTheme.colorScheme.primary
@@ -657,7 +675,7 @@ private fun TodayScreen(repo: InkordRepository) {
                                                                 lineHeight = 9.sp,
                                                                 modifier = Modifier
                                                                     .align(Alignment.TopEnd)
-                                                                    .clip(CircleShape)
+                                                                    .clip(StudioPixel)
                                                                     .background(badgeColor)
                                                                     .padding(horizontal = 3.dp, vertical = 0.5.dp)
                                                             )
@@ -666,7 +684,7 @@ private fun TodayScreen(repo: InkordRepository) {
                                                     Box(
                                                         modifier = Modifier
                                                             .size(5.dp)
-                                                            .clip(CircleShape)
+                                                            .clip(StudioPixel)
                                                             .background(if (hasDot) MaterialTheme.colorScheme.primary else Color.Transparent)
                                                     )
                                                 }
@@ -708,14 +726,14 @@ private fun TodayScreen(repo: InkordRepository) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(StudioPixel)
                                             .background(tagColor.copy(alpha = 0.08f))
                                             .padding(10.dp),
                                         verticalAlignment = Alignment.Top,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Box(
-                                            modifier = Modifier.size(24.dp).clip(RoundedCornerShape(7.dp)).background(tagColor),
+                                            modifier = Modifier.size(24.dp).clip(StudioPixel).background(tagColor),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(mark.effectiveBadge.take(1), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -728,7 +746,7 @@ private fun TodayScreen(repo: InkordRepository) {
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = tagColor,
-                                                    modifier = Modifier.clip(CircleShape).background(tagColor.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 1.dp)
+                                                    modifier = Modifier.clip(StudioPixel).background(tagColor.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 1.dp)
                                                 )
                                             }
                                             if (mark.note.isNotBlank()) {
@@ -763,7 +781,7 @@ private fun TodayScreen(repo: InkordRepository) {
                                                 Text(listOf(rem.listName, rem.dueTime.ifBlank { "全天" }).joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 if (occ.isProjectedCycle) {
                                                     Text("计划循环 · ${rem.repeatLabel}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)).padding(horizontal = 6.dp, vertical = 1.dp))
+                                                        modifier = Modifier.clip(StudioPixel).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)).padding(horizontal = 6.dp, vertical = 1.dp))
                                                 } else if (rem.repeatEveryDays > 0) {
                                                     Text("↻ ${rem.repeatLabel}", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                                 }
@@ -1079,7 +1097,7 @@ private fun TodayScreen(repo: InkordRepository) {
 private fun GlanceTile(title: String, value: String, modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(13.dp))
+            .clip(StudioPixel)
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
             .padding(12.dp),
@@ -1165,7 +1183,7 @@ private fun LedgerScreen(repo: InkordRepository) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(StudioPixel)
                     .background(MaterialTheme.colorScheme.surface)
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1194,7 +1212,7 @@ private fun LedgerScreen(repo: InkordRepository) {
                         LinearProgressIndicator(
                             progress = { budgetRatio },
                             color = if (rem < 0) Color(0xFFEF4444) else MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape)
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(StudioPixel)
                         )
                     }
                 }
@@ -1299,7 +1317,7 @@ private fun LedgerScreen(repo: InkordRepository) {
                                                     Text("$cat (${(ratio * 100).toInt()}%)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                                     Text("¥${InkFmt.yuan(cents)}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                                 }
-                                                LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape))
+                                                LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(StudioPixel))
                                             }
                                         }
                                         if (idx < grouped.lastIndex) HorizontalDivider(thickness = 0.5.dp)
@@ -1352,7 +1370,7 @@ private fun LedgerScreen(repo: InkordRepository) {
             onClick = { showComposer = true },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            shape = CircleShape,
+            shape = StudioPixel,
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
         ) {
             Icon(Icons.Filled.Add, contentDescription = null)
@@ -1452,14 +1470,16 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.imePadding())) {
+    Column(modifier = Modifier.fillMaxSize().studioBrickPaper(MaterialTheme.colorScheme.background,MaterialTheme.colorScheme.outline).then(if (embedded) Modifier else Modifier.imePadding())) {
         if (embedded) {
-            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).heightIn(min = 44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).heightIn(min = 44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { if (repo.studioPanel == InkTab.AI) repo.closeStudioPanel() else repo.openStudioPanel(InkTab.AI) }) {
                     Icon(if (repo.studioPanel == InkTab.AI) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowUp, contentDescription = if (repo.studioPanel == InkTab.AI) "显示工作室" else "扩大对话区域")
                 }
                 TextButton(onClick = { showConvDialog = true }, modifier = Modifier.weight(1f)) {
-                    Text(if (conv.messages.isEmpty()) "小墨 AI" else conv.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                    StudioGlyph("ai", Modifier.size(20.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (conv.messages.isEmpty()) "小墨工位" else conv.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
                     Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "切换对话", modifier = Modifier.size(16.dp))
                 }
                 IconButton(onClick = { repo.createNewConversation() }) { Icon(Icons.Outlined.Edit, contentDescription = "新建对话") }
@@ -1527,7 +1547,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(StudioPixel)
                             .background(MaterialTheme.colorScheme.surface)
                             .clickable { scope.launch { InkordAndroidAgent.send(repo, prompt) } }
                             .padding(13.dp),
@@ -1551,9 +1571,9 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth(0.94f)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(StudioPixel)
                                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                                    .border(0.7.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                                    .border(0.7.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), StudioPixel)
                                     .clickable { expandThink = !expandThink }
                                     .padding(10.dp)
                             ) {
@@ -1573,7 +1593,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 msg.traces.forEach { tr ->
                                     Row(
-                                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)).padding(horizontal = 10.dp, vertical = 5.dp),
+                                        modifier = Modifier.clip(StudioPixel).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)).padding(horizontal = 10.dp, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
@@ -1584,7 +1604,8 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                             }
                         }
                         Surface(
-                            shape = RoundedCornerShape(15.dp),
+                            shape = StudioPixel,
+                            border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
                             color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                             modifier = Modifier.widthIn(max = 330.dp)
                         ) {
@@ -1603,7 +1624,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(StudioPixel)
                                     .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
                                     .clickable { expandCompacted = !expandCompacted }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1640,7 +1661,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
             if (!embedded) InkordAndroidAgent.refreshAiQuota(repo, silent = true)
         }
         var showQuotaMenu by remember { mutableStateOf(false) }
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -1650,7 +1671,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                     Box {
                         val active = conv.thinkingLevel != ThinkingLevel.OFF
                         Surface(
-                            shape = CircleShape,
+                            shape = StudioPixel,
                             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.clickable { showThinkingMenu = true }
                         ) {
@@ -1678,12 +1699,12 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                     val ctxDotColor = when { ctxUsage.ratio >= 0.85f -> Color(0xFFEF4444); ctxUsage.ratio >= 0.70f -> Color(0xFFF97316); else -> Color(0xFF22C55E) }
                     Box {
                         Surface(
-                            shape = CircleShape,
+                            shape = StudioPixel,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.clickable { showContextMenu = true }
                         ) {
                             Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(ctxDotColor))
+                                Box(modifier = Modifier.size(6.dp).clip(StudioPixel).background(ctxDotColor))
                                 Text(ctxUsage.shortLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -1710,12 +1731,12 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                     }
                     Box {
                         Surface(
-                            shape = CircleShape,
+                            shape = StudioPixel,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.clickable { showQuotaMenu = true }
                         ) {
                             Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(qDotColor))
+                                Box(modifier = Modifier.size(6.dp).clip(StudioPixel).background(qDotColor))
                                 Text(
                                     if (repo.aiQuotaLoading) "查询中…" else qState.shortLabel(repo.todayAiTotalTokens, hasAiKey),
                                     fontSize = 11.sp,
@@ -1758,7 +1779,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                     var showModelMenu by remember { mutableStateOf(false) }
                     Box {
                         Surface(
-                            shape = CircleShape,
+                            shape = StudioPixel,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.clickable { showModelMenu = true }
                         ) {
@@ -1787,7 +1808,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
 
                 if (attachedImageB64 != null) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp),
+                        modifier = Modifier.fillMaxWidth().clip(StudioPixel).background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -1800,7 +1821,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
 
                 attachedFileDoc?.let { fDoc ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp),
+                        modifier = Modifier.fillMaxWidth().clip(StudioPixel).background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -1824,7 +1845,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                         onValueChange = { inputText = it },
                         placeholder = { Text("吩咐墨序 AI（查手册 / 传文件 / 识图 / 记账…）", fontSize = 13.sp) },
                         maxLines = 4,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = StudioPixel,
                         modifier = Modifier.weight(1f)
                     )
                     FilledIconButton(
@@ -1860,7 +1881,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                     Button(onClick = { repo.createNewConversation(); showConvDialog = false }, modifier = Modifier.fillMaxWidth()) { Text("＋ 新建对话") }
                     repo.conversations.forEach { c ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            modifier = Modifier.fillMaxWidth().clip(StudioPixel)
                                 .background(if (c.id == repo.activeConvId) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
                                 .clickable { repo.activeConvId = c.id; showConvDialog = false }
                                 .padding(10.dp),
@@ -1907,7 +1928,7 @@ fun SimpleMarkdownView(raw: String) {
                 val buf = mutableListOf<String>()
                 i++
                 while (i < lines.size && !lines[i].trim().startsWith("```")) { buf.add(lines[i]); i++ }
-                Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), modifier = Modifier.fillMaxWidth()) {
+                Surface(shape = StudioPixel, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f), modifier = Modifier.fillMaxWidth()) {
                     Text(buf.joinToString("\n"), fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
                 }
             } else if (trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.length > 2) {
@@ -1921,9 +1942,9 @@ fun SimpleMarkdownView(raw: String) {
                 i--
                 if (rows.isNotEmpty()) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        modifier = Modifier.fillMaxWidth().clip(StudioPixel)
                             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
-                            .border(0.6.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+                            .border(0.6.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), StudioPixel)
                     ) {
                         rows.forEachIndexed { rIdx, cols ->
                             Row(
@@ -2015,7 +2036,7 @@ private fun WikiScreen(repo: InkordRepository) {
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 4.dp)
                 .height(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(StudioPixel)
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2071,7 +2092,7 @@ private fun WikiScreen(repo: InkordRepository) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(15.dp))
+                        .clip(StudioPixel)
                         .background(MaterialTheme.colorScheme.surface)
                         .clickable {
                             if (doc.format == "PDF" && doc.localFileName.isNotBlank()) viewingPdfDoc = doc
@@ -2083,7 +2104,7 @@ private fun WikiScreen(repo: InkordRepository) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
-                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(badgeColor.copy(alpha = 0.14f)),
+                        modifier = Modifier.size(36.dp).clip(StudioPixel).background(badgeColor.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(doc.format.take(4), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = badgeColor)
@@ -2292,7 +2313,7 @@ private fun KitchenScreen(repo: InkordRepository) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(if (repo.isRealtimeConnected) Color(0xFF22C55E) else Color(0xFFF59E0B)))
+                    Box(modifier = Modifier.size(7.dp).clip(StudioPixel).background(if (repo.isRealtimeConnected) Color(0xFF22C55E) else Color(0xFFF59E0B)))
                     Text("与「${fam.name}」${if (repo.isRealtimeConnected) "实时共享中" else "共享小厨房"}（${fam.members.size}人）", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                     TextButton(onClick = { scope.launch { InkordHubApi.syncFamilyAll(repo); repo.showToast("已同步家庭小厨房") } }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("同步", fontSize = 11.sp) }
                 }
@@ -2305,7 +2326,7 @@ private fun KitchenScreen(repo: InkordRepository) {
                         onValueChange = { dishSearch = it },
                         placeholder = { Text("搜菜名或食材…", fontSize = 13.sp) },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = StudioPixel,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
                     )
                     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2321,7 +2342,7 @@ private fun KitchenScreen(repo: InkordRepository) {
                         items(filteredDishes, key = { it.id }) { dish ->
                             val qty = cart[dish.id] ?: 0
                             Row(
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surface).padding(12.dp),
+                                modifier = Modifier.fillMaxWidth().clip(StudioPixel).background(MaterialTheme.colorScheme.surface).padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
@@ -2332,7 +2353,7 @@ private fun KitchenScreen(repo: InkordRepository) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(dish.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
                                         Text(dish.category, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(horizontal = 6.dp, vertical = 2.dp))
+                                            modifier = Modifier.clip(StudioPixel).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(horizontal = 6.dp, vertical = 2.dp))
                                     }
                                     if (dish.ingredients.isNotBlank()) Text("食材：${dish.ingredients}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                                 }
@@ -2369,7 +2390,7 @@ private fun KitchenScreen(repo: InkordRepository) {
                                         exportGroceries(matched)
                                     }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("买菜清单", fontSize = 11.sp) }
                                     Text(st.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF22C55E),
-                                        modifier = Modifier.clip(CircleShape).background(Color(0x2222C55E)).padding(horizontal = 8.dp, vertical = 3.dp))
+                                        modifier = Modifier.clip(StudioPixel).background(Color(0x2222C55E)).padding(horizontal = 8.dp, vertical = 3.dp))
                                 }
                                 ord.items.forEach { it ->
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2379,7 +2400,7 @@ private fun KitchenScreen(repo: InkordRepository) {
                                 }
                                 if (ord.note.isNotBlank()) Text("备注：${ord.note}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (ord.rating > 0 || ord.chefReply.isNotBlank()) {
-                                    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth().clip(StudioPixel).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         if (ord.rating > 0) Text("★".repeat(ord.rating), color = Color(0xFFF97316), fontSize = 12.sp)
                                         if (ord.chefReply.isNotBlank()) Text(ord.chefReply, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -2444,7 +2465,7 @@ private fun KitchenScreen(repo: InkordRepository) {
 
         if (subTab == 0 && cartTotal > 0) {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = StudioPixel,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
@@ -2458,7 +2479,7 @@ private fun KitchenScreen(repo: InkordRepository) {
                     Button(
                         onClick = { showCheckout = true },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onPrimary, contentColor = MaterialTheme.colorScheme.primary),
-                        shape = CircleShape
+                        shape = StudioPixel
                     ) { Text("去下单", fontWeight = FontWeight.Bold) }
                 }
             }
@@ -2589,7 +2610,7 @@ private fun DishThumbnail(dish: KitchenDish) {
         }
     }
     if (bmp != null) {
-        Image(bitmap = bmp.asImageBitmap(), contentDescription = dish.name, contentScale = ContentScale.Crop, modifier = Modifier.size(60.dp).clip(RoundedCornerShape(12.dp)))
+        Image(bitmap = bmp.asImageBitmap(), contentDescription = dish.name, contentScale = ContentScale.Crop, modifier = Modifier.size(60.dp).clip(StudioPixel))
     } else {
         DishArtCover(dish = dish, sizeDp = 60, cornerDp = 12)
     }

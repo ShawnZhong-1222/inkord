@@ -52,13 +52,15 @@ struct AgentChatNativeView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 6)
-                    .background(Color(.secondarySystemGroupedBackground))
+                    .background(Color.studioPanel)
                 }
 
                 composerBar
             }
-            .background(Color(.systemGroupedBackground))
+            .background(StudioBrickPaper())
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -144,7 +146,8 @@ struct AgentChatNativeView: View {
             .accessibilityLabel(engine.studioPanel == .chat ? "显示工作室" : "扩大对话区域")
             Button { isComposerFocused = false; showConversationsSheet = true } label: {
                 HStack(spacing: 4) {
-                    Text(agent.messages.isEmpty ? "小墨 AI" : agent.activeConversationTitle)
+                    StudioGlyph(kind: "ai", size: 22)
+                    Text(agent.messages.isEmpty ? "小墨工位" : agent.activeConversationTitle)
                         .font(.subheadline.weight(.bold)).lineLimit(1)
                     Image(systemName: "chevron.down").font(.caption)
                 }
@@ -165,7 +168,8 @@ struct AgentChatNativeView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 8)
-        .background(Color(.secondarySystemGroupedBackground))
+        .background(Color.studioInset)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.studioEdge).frame(height: 2).allowsHitTesting(false) }
     }
 
     // MARK: - Multi-Conversation Manager Sheet
@@ -241,9 +245,13 @@ struct AgentChatNativeView: View {
                     }
                 }
             }
-            .listStyle(.insetGrouped)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.studioFloor)
             .navigationTitle("墨序 AI 对话")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { showConversationsSheet = false }
@@ -292,7 +300,7 @@ struct AgentChatNativeView: View {
                                 ScrollView(.horizontal, showsIndicators: false) {
                                     HStack {
                                         ForEach(["查今日安排", "查本月账单", "今晚吃啥", "查知识库"], id: \.self) { prompt in
-                                            Button(prompt) { inputText = prompt; isComposerFocused = true }.buttonStyle(.bordered).frame(minHeight: 44)
+                                            Button(prompt) { inputText = prompt; isComposerFocused = true }.buttonStyle(StudioOutlineButtonStyle()).frame(minHeight: 44)
                                         }
                                     }
                                 }
@@ -373,7 +381,7 @@ struct AgentChatNativeView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.primary.opacity(0.045), in: StudioPixelShape())
     }
 
     private var emptyWelcomeView: some View {
@@ -401,7 +409,7 @@ struct AgentChatNativeView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            .studioTile()
 
             if !agent.hasConfiguredKey {
                 VStack(alignment: .leading, spacing: 10) {
@@ -422,7 +430,7 @@ struct AgentChatNativeView: View {
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studioTile()
             }
 
             Text("试试这样吩咐墨序 AI")
@@ -446,7 +454,7 @@ struct AgentChatNativeView: View {
                             .foregroundStyle(.secondary)
                     }
                     .padding(12)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+                    .studioTile()
                 }
                 .buttonStyle(.plain)
             }
@@ -502,9 +510,9 @@ struct AgentChatNativeView: View {
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+                    .background(Color.primary.opacity(0.045), in: StudioPixelShape())
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12)
+                        StudioPixelShape()
                             .stroke(Color.primary.opacity(0.08), lineWidth: 0.7)
                     )
                 }
@@ -538,7 +546,7 @@ struct AgentChatNativeView: View {
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                            .background(Color.primary.opacity(0.05), in: StudioPixelShape())
                         }
                     }
                 }
@@ -572,13 +580,14 @@ struct AgentChatNativeView: View {
                             AgentMarkdownView(text: msg.text + (isStreamingThis ? " ▍" : ""))
                         }
                     }
-                    .foregroundStyle(isUser ? Color(.systemBackground) : Color.primary)
+                    .foregroundStyle(isUser ? Color.studioFloor : Color.primary)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 10)
                     .background(
-                        isUser ? Color.primary : Color(.secondarySystemGroupedBackground),
-                        in: RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        isUser ? Color.studioAccent : Color.studioPanel,
+                        in: StudioPixelShape()
                     )
+                    .overlay(StudioPixelShape().strokeBorder(Color.studioEdge, lineWidth: 1.5).allowsHitTesting(false))
                 }
             }
             if !isUser { Spacer(minLength: 20) }
@@ -600,7 +609,7 @@ struct AgentChatNativeView: View {
             HStack(spacing: 10) {
                 Button("拒绝") { agent.resolveApproval(approved: false) }
                     .frame(maxWidth: .infinity)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(StudioOutlineButtonStyle())
                     .tint(.primary)
                 Button {
                     agent.resolveApproval(approved: true)
@@ -613,9 +622,9 @@ struct AgentChatNativeView: View {
             }
         }
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+        .studioTile()
         .overlay(
-            RoundedRectangle(cornerRadius: 14)
+            StudioPixelShape()
                 .stroke(approval.isDestructive ? Color.red.opacity(0.5) : Color.orange.opacity(0.5), lineWidth: 1)
         )
     }
@@ -653,12 +662,12 @@ struct AgentChatNativeView: View {
                             .font(.system(size: 9, weight: .semibold))
                             .opacity(0.7)
                     }
-                    .foregroundStyle(curLevel == .off ? Color.secondary : Color(.systemBackground))
+                    .foregroundStyle(curLevel == .off ? Color.secondary : Color.studioFloor)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(
-                        curLevel == .off ? Color(.secondarySystemGroupedBackground) : Color.primary,
-                        in: Capsule()
+                        curLevel == .off ? Color.studioPanel : Color.primary,
+                        in: StudioPixelShape()
                     )
                 }
 
@@ -689,7 +698,7 @@ struct AgentChatNativeView: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
-                    .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                    .studioTile()
                 }
 
                 // AI Quota & Balance Pill (Right Next to Context Indicator)
@@ -735,7 +744,7 @@ struct AgentChatNativeView: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
-                    .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                    .studioTile()
                 }
 
                 // Multi-Model Profile Quick Switcher (Open Minis Style)
@@ -775,10 +784,10 @@ struct AgentChatNativeView: View {
                             .font(.caption2.weight(.semibold))
                             .lineLimit(1)
                     }
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(Color.studioInk)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 5)
-                    .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                    .studioTile()
                 }
 
                 Spacer()
@@ -807,7 +816,7 @@ struct AgentChatNativeView: View {
                         .resizable()
                         .scaledToFill()
                         .frame(width: 44, height: 44)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(StudioPixelShape())
                     VStack(alignment: .leading, spacing: 2) {
                         Text("已附加图片")
                             .font(.caption.weight(.semibold))
@@ -829,7 +838,7 @@ struct AgentChatNativeView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+                .studioTile()
                 .padding(.horizontal, 12)
             }
 
@@ -840,7 +849,8 @@ struct AgentChatNativeView: View {
             composerInputRow
         }
         .padding(.vertical, 8)
-        .background(Color(.systemBackground))
+        .background(Color.studioInset)
+        .overlay(alignment: .top) { Rectangle().fill(Color.studioEdge).frame(height: 2).allowsHitTesting(false) }
     }
 
     private var shortModelBadgeTitle: String {
@@ -855,7 +865,7 @@ struct AgentChatNativeView: View {
                 .font(.title3)
                 .foregroundStyle(Color.accentColor)
                 .frame(width: 36, height: 36)
-                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.accentColor.opacity(0.12), in: StudioPixelShape())
             VStack(alignment: .leading, spacing: 2) {
                 Text("已附加文件：\(fileNote.title)")
                     .font(.caption.weight(.semibold))
@@ -877,7 +887,7 @@ struct AgentChatNativeView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        .studioTile()
         .padding(.horizontal, 12)
     }
 
@@ -932,7 +942,7 @@ struct AgentChatNativeView: View {
                 .lineLimit(1...4)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                .studioTile()
 
             Button {
                 sendComposedMessage()
@@ -1010,7 +1020,7 @@ struct AgentMarkdownView: View {
                     .padding(9)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
+            .background(Color.primary.opacity(0.06), in: StudioPixelShape())
         case .table(let rows):
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { rIdx, cols in
@@ -1027,8 +1037,8 @@ struct AgentMarkdownView: View {
                     if rIdx < rows.count - 1 { Divider() }
                 }
             }
-            .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.primary.opacity(0.10), lineWidth: 0.6))
+            .background(Color.primary.opacity(0.035), in: StudioPixelShape())
+            .overlay(StudioPixelShape().stroke(Color.primary.opacity(0.10), lineWidth: 0.6))
         case .paragraph(let s):
             inline(s)
                 .font(.subheadline)
@@ -1144,10 +1154,10 @@ struct AgentSettingsFormView: View {
                                 agent.settings.model = preset
                             }
                             .font(.caption2.weight(agent.settings.model == preset ? .bold : .medium))
-                            .foregroundStyle(agent.settings.model == preset ? Color(.systemBackground) : Color.primary)
+                            .foregroundStyle(agent.settings.model == preset ? Color.studioFloor : Color.primary)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
-                            .background(agent.settings.model == preset ? Color.primary : Color.primary.opacity(0.07), in: Capsule())
+                            .background(agent.settings.model == preset ? Color.primary : Color.primary.opacity(0.07), in: StudioPixelShape())
                             .buttonStyle(.plain)
                         }
                     }
@@ -1219,8 +1229,12 @@ struct AgentSettingsFormView: View {
                 .listRowBackground(Color.clear)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.studioFloor)
         .navigationTitle("墨序 AI 设置")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .onDisappear {
             persistAgentSettings()
         }

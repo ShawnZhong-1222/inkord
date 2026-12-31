@@ -457,7 +457,7 @@ struct DishArtCoverView: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .clipShape(StudioPixelShape())
     }
 }
 
@@ -486,7 +486,7 @@ struct DishPhotoLightboxView: View {
                                 .scaledToFit()
                                 .frame(maxWidth: .infinity)
                                 .frame(maxHeight: 280)
-                                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .clipShape(StudioPixelShape())
                         } else {
                             DishArtCoverView(dish: dish, size: 170, cornerRadius: 24)
                             Text("暂未上传实拍成品图，可直接拍照或从相册选图")
@@ -504,7 +504,7 @@ struct DishPhotoLightboxView: View {
                                         .font(.caption.weight(.semibold))
                                         .frame(maxWidth: .infinity)
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(StudioOutlineButtonStyle())
                                 .tint(.primary)
                             }
 
@@ -516,12 +516,12 @@ struct DishPhotoLightboxView: View {
                                     .font(.caption.weight(.semibold))
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(StudioOutlineButtonStyle())
                             .tint(.primary)
                         }
                     }
                     .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .studioTile()
 
                     // Title + Quick Actions Bar
                     VStack(alignment: .leading, spacing: 10) {
@@ -532,7 +532,7 @@ struct DishPhotoLightboxView: View {
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 3)
-                                .background(Color.primary.opacity(0.08), in: Capsule())
+                                .background(Color.primary.opacity(0.08), in: StudioPixelShape())
                             if dish.favorite {
                                 Image(systemName: "heart.fill")
                                     .font(.caption)
@@ -560,12 +560,12 @@ struct DishPhotoLightboxView: View {
                                     .font(.caption.weight(.semibold))
                                     .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(StudioOutlineButtonStyle())
                             .tint(.primary)
                         }
                     }
                     .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .studioTile()
 
                     // Section 1: Required Ingredients
                     VStack(alignment: .leading, spacing: 10) {
@@ -580,7 +580,7 @@ struct DishPhotoLightboxView: View {
                                     Label("加入买菜清单", systemImage: "cart.badge.plus")
                                         .font(.caption.weight(.semibold))
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(StudioOutlineButtonStyle())
                                 .tint(.primary)
                             }
                         }
@@ -598,14 +598,14 @@ struct DishPhotoLightboxView: View {
                                         .padding(.horizontal, 10)
                                         .padding(.vertical, 6)
                                         .frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                        .background(Color.primary.opacity(0.06), in: StudioPixelShape())
                                 }
                             }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .studioTile()
 
                     // Section 2: Complete Step-by-Step Recipe
                     VStack(alignment: .leading, spacing: 10) {
@@ -629,14 +629,16 @@ struct DishPhotoLightboxView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .studioTile()
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(Color.studioFloor)
             .navigationTitle(dish.name)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
@@ -687,10 +689,7 @@ struct AgentMemoryManagerView: View {
     var body: some View {
         List {
             Section {
-                Picker("分类", selection: $newCategory) {
-                    ForEach(categories, id: \.self) { Text($0).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                StudioSegmented(selection: $newCategory, choices: categories.map { ($0, $0) })
 
                 HStack(spacing: 8) {
                     TextField("例如：默认用日用卡付款 / 不吃香菜", text: $newContent)
@@ -721,7 +720,7 @@ struct AgentMemoryManagerView: View {
                                 .font(.caption2.weight(.semibold))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
-                                .background(Color.primary.opacity(0.08), in: Capsule())
+                                .background(Color.primary.opacity(0.08), in: StudioPixelShape())
                             Text(item.content)
                                 .font(.subheadline)
                         }
@@ -734,8 +733,12 @@ struct AgentMemoryManagerView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.studioFloor)
         .navigationTitle("AI 长期记忆")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
     }
 }

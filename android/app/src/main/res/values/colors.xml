@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ink_paper">#F5F5F0</color>
-    <color name="ink_card">#FFFFFF</color>
-    <color name="ink_text">#181A18</color>
-    <color name="ink_muted">#666A66</color>
-    <color name="ink_line">#E0E0DA</color>
+    <color name="ink_paper">#F2E6D2</color>
+    <color name="ink_card">#FFF5DF</color>
+    <color name="ink_text">#2B2016</color>
+    <color name="ink_muted">#6B513A</color>
+    <color name="ink_line">#B38A5B</color>
     <color name="ink_ok">#287552</color>
     <color name="ink_warn">#B83B2A</color>
 </resources>

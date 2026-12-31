@@ -92,12 +92,7 @@ struct KitchenNativeView: View {
         NavigationStack {
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
-                    Picker("小厨房分页", selection: $subTab) {
-                        ForEach(KitchenSubTab.allCases) { tab in
-                            Text(tabLabel(tab)).tag(tab)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    StudioSegmented(selection: $subTab, choices: KitchenSubTab.allCases.map { ($0, tabLabel($0)) })
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
 
@@ -128,7 +123,7 @@ struct KitchenNativeView: View {
                     case .wishes: wishesContent
                     }
                 }
-                .background(Color(.systemGroupedBackground))
+                .background(StudioBrickPaper())
 
                 if subTab == .menu && cartTotalCount > 0 {
                     cartFloatingBar
@@ -140,6 +135,8 @@ struct KitchenNativeView: View {
             .animation(.easeInOut(duration: 0.2), value: cartTotalCount)
             .navigationTitle("小厨房")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -305,7 +302,7 @@ struct KitchenNativeView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+                .studioTile()
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 7) {
@@ -322,7 +319,7 @@ struct KitchenNativeView: View {
                             .padding(.horizontal, 11)
                             .padding(.vertical, 6)
                             .foregroundStyle(onlyFavorites ? Color.white : Color.primary)
-                            .background(onlyFavorites ? Color.pink : Color.primary.opacity(0.07), in: Capsule())
+                            .background(onlyFavorites ? Color.pink : Color.primary.opacity(0.07), in: StudioPixelShape())
                         }
                         .buttonStyle(.plain)
 
@@ -373,8 +370,8 @@ struct KitchenNativeView: View {
         .font(.caption.weight(.semibold))
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .foregroundStyle(active ? Color(.systemBackground) : Color.primary)
-        .background(active ? Color.primary : Color.primary.opacity(0.07), in: Capsule())
+        .foregroundStyle(active ? Color.studioFloor : Color.primary)
+        .background(active ? Color.primary : Color.primary.opacity(0.07), in: StudioPixelShape())
         .buttonStyle(.plain)
     }
 
@@ -393,7 +390,7 @@ struct KitchenNativeView: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .background(Color.primary.opacity(0.06), in: StudioPixelShape())
                 }
                 if !dish.ingredients.isEmpty {
                     Text("食材：\(dish.ingredients)")
@@ -450,7 +447,7 @@ struct KitchenNativeView: View {
             }
         }
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .studioTile()
         .contextMenu {
             Button {
                 openDishEditor(dish)
@@ -477,7 +474,7 @@ struct KitchenNativeView: View {
                     .resizable()
                     .scaledToFill()
                     .frame(width: 60, height: 60)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(StudioPixelShape())
             } else {
                 DishArtCoverView(dish: dish, size: 60, cornerRadius: 12)
             }
@@ -515,10 +512,10 @@ struct KitchenNativeView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("已选 \(cartTotalCount) 道菜")
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color(.systemBackground))
+                    .foregroundStyle(Color.studioFloor)
                 Text(cartItems.map { $0.qty > 1 ? "\($0.name)×\($0.qty)" : $0.name }.joined(separator: "、"))
                     .font(.caption2)
-                    .foregroundStyle(Color(.systemBackground).opacity(0.8))
+                    .foregroundStyle(Color.studioFloor.opacity(0.8))
                     .lineLimit(1)
             }
             Spacer()
@@ -528,7 +525,7 @@ struct KitchenNativeView: View {
             } label: {
                 Image(systemName: "cart.badge.plus")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color(.systemBackground).opacity(0.9))
+                    .foregroundStyle(Color.studioFloor.opacity(0.9))
             }
             .accessibilityLabel("生成买菜清单")
 
@@ -536,7 +533,7 @@ struct KitchenNativeView: View {
                 cart.removeAll()
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Color(.systemBackground).opacity(0.85))
+            .foregroundStyle(Color.studioFloor.opacity(0.85))
 
             Button("去下单") {
                 orderDay = Date()
@@ -547,11 +544,11 @@ struct KitchenNativeView: View {
             .foregroundStyle(.primary)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
-            .background(Color(.systemBackground), in: Capsule())
+            .background(Color.studioFloor, in: StudioPixelShape())
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
-        .background(Color.primary, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Color.primary, in: StudioPixelShape())
         .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
     }
 
@@ -611,7 +608,7 @@ struct KitchenNativeView: View {
                     Label("买菜清单", systemImage: "cart.badge.plus")
                         .font(.caption2.weight(.semibold))
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(StudioOutlineButtonStyle())
                 .tint(.primary)
 
                 Text(st.label)
@@ -619,7 +616,7 @@ struct KitchenNativeView: View {
                     .foregroundStyle(st.badgeColor)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
-                    .background(st.badgeColor.opacity(0.14), in: Capsule())
+                    .background(st.badgeColor.opacity(0.14), in: StudioPixelShape())
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -656,7 +653,7 @@ struct KitchenNativeView: View {
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.primary.opacity(0.04), in: StudioPixelShape())
             }
 
             HStack(spacing: 8) {
@@ -677,7 +674,7 @@ struct KitchenNativeView: View {
                         reviewRating = order.rating > 0 ? order.rating : 5
                     }
                     .font(.caption.weight(.semibold))
-                    .buttonStyle(.bordered)
+                    .buttonStyle(StudioOutlineButtonStyle())
                     .tint(.primary)
                 }
 
@@ -694,7 +691,7 @@ struct KitchenNativeView: View {
             }
         }
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .studioTile()
         .contextMenu {
             Button(role: .destructive) {
                 kitchen.deleteOrder(id: order.id)
@@ -717,13 +714,13 @@ struct KitchenNativeView: View {
                     TextField("例如：周末想吃潮汕牛肉火锅", text: $newWishTitle)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 8)
-                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                        .background(Color.primary.opacity(0.05), in: StudioPixelShape())
                     HStack(spacing: 8) {
                         TextField("补充口味或食材备注（可选）", text: $newWishNote)
                             .font(.caption)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 8)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                            .background(Color.primary.opacity(0.05), in: StudioPixelShape())
                         Button("许愿") {
                             let author = hub.currentUser?.displayName ?? "我"
                             if kitchen.addWish(title: newWishTitle, note: newWishNote, author: author) != nil {
@@ -739,7 +736,7 @@ struct KitchenNativeView: View {
                     }
                 }
                 .padding(14)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studioTile()
 
                 if kitchen.wishes.isEmpty {
                     Text("还没有心愿菜，在上面写下最近馋的菜吧。")
@@ -779,7 +776,7 @@ struct KitchenNativeView: View {
                                         engine.showToast("已将「\(wish.title)」上架到菜单")
                                     }
                                     .font(.caption2.weight(.semibold))
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(StudioOutlineButtonStyle())
                                     .tint(.primary)
                                 }
                             }
@@ -796,7 +793,7 @@ struct KitchenNativeView: View {
                             if wish.id != kitchen.wishes.last?.id { Divider().padding(.leading, 46) }
                         }
                     }
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                    .studioTile()
                 }
             }
             .padding(.horizontal, 14)
@@ -812,12 +809,7 @@ struct KitchenNativeView: View {
             Form {
                 Section("用餐安排") {
                     DatePicker("用餐日期", selection: $orderDay, displayedComponents: .date)
-                    Picker("餐次", selection: $orderMeal) {
-                        ForEach(LocalKitchenStore.mealSlots, id: \.self) { m in
-                            Text(m).tag(m)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    StudioSegmented(selection: $orderMeal, choices: LocalKitchenStore.mealSlots.map { ($0, $0) })
                     TextField("口味备注（如少辣、晚点开饭）", text: $orderNote)
                 }
 
@@ -852,8 +844,12 @@ struct KitchenNativeView: View {
                     .listRowBackground(Color.clear)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(StudioBrickPaper())
             .navigationTitle("确认餐单")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { showOrderSheet = false }
@@ -914,7 +910,7 @@ struct KitchenNativeView: View {
                                 .resizable()
                                 .scaledToFill()
                                 .frame(width: 56, height: 56)
-                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .clipShape(StudioPixelShape())
                         }
                         PhotosPicker(selection: $dishPhotoItem, matching: .images) {
                             Label(dishImageBase64 == nil ? "从相册选一张图" : "更换封面图", systemImage: "photo")
@@ -941,8 +937,12 @@ struct KitchenNativeView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(StudioBrickPaper())
             .navigationTitle(editingDish == nil ? "新增菜品" : "编辑菜品")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { showDishEditor = false } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -970,20 +970,19 @@ struct KitchenNativeView: View {
         NavigationStack {
             Form {
                 Section("打分") {
-                    Picker("满意度", selection: $reviewRating) {
-                        ForEach(1...5, id: \.self) { star in
-                            Text(String(repeating: "★", count: star)).tag(star)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    StudioSegmented(selection: $reviewRating, choices: (1...5).map { ($0, String(repeating: "★", count: $0)) })
                 }
                 Section("餐后留言") {
                     TextField("夸夸大厨或记录下次改进点…", text: $reviewReply, axis: .vertical)
                         .lineLimit(2...4)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(StudioBrickPaper())
             .navigationTitle("餐后评价")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { reviewingOrder = nil } }
                 ToolbarItem(placement: .confirmationAction) {

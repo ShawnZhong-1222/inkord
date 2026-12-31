@@ -86,8 +86,8 @@ struct RemindersNativeView: View {
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
-                                    .foregroundStyle(selectedList == list ? Color(.systemBackground) : Color.primary)
-                                    .background(selectedList == list ? Color.primary : Color.primary.opacity(0.07), in: Capsule())
+                                    .foregroundStyle(selectedList == list ? Color.studioFloor : Color.primary)
+                                    .background(selectedList == list ? Color.primary : Color.primary.opacity(0.07), in: StudioPixelShape())
                             }
                         }
                     }
@@ -96,7 +96,7 @@ struct RemindersNativeView: View {
                         TextField("新建提醒（如：换鱼缸水 / 14:30 开会）", text: $newTitle)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 8)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                            .background(Color.primary.opacity(0.05), in: StudioPixelShape())
                         Button("添加") {
                             let t = newTitle
                             let rep = newRepeatDays
@@ -114,7 +114,7 @@ struct RemindersNativeView: View {
                                 )
                             }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(StudioOutlineButtonStyle())
                         .tint(.primary)
                         .disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
@@ -150,8 +150,8 @@ struct RemindersNativeView: View {
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .foregroundStyle(newRepeatDays > 0 ? Color(.systemBackground) : Color.primary)
-                            .background(newRepeatDays > 0 ? Color.primary : Color.primary.opacity(0.07), in: Capsule())
+                            .foregroundStyle(newRepeatDays > 0 ? Color.studioFloor : Color.primary)
+                            .background(newRepeatDays > 0 ? Color.primary : Color.primary.opacity(0.07), in: StudioPixelShape())
                         }
 
                         Button {
@@ -165,8 +165,8 @@ struct RemindersNativeView: View {
                             }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
-                            .foregroundStyle(newHasTime ? Color(.systemBackground) : Color.primary)
-                            .background(newHasTime ? Color.primary : Color.primary.opacity(0.07), in: Capsule())
+                            .foregroundStyle(newHasTime ? Color.studioFloor : Color.primary)
+                            .background(newHasTime ? Color.primary : Color.primary.opacity(0.07), in: StudioPixelShape())
                         }
                         .buttonStyle(.plain)
 
@@ -179,7 +179,7 @@ struct RemindersNativeView: View {
                     }
                 }
                 .padding(14)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studioTile()
 
                 // Section 1: 今日事项 (Today + Overdue)
                 VStack(alignment: .leading, spacing: 0) {
@@ -191,7 +191,7 @@ struct RemindersNativeView: View {
                             .foregroundStyle(.tint)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
-                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                            .background(Color.accentColor.opacity(0.12), in: StudioPixelShape())
                         Spacer()
                         Text("含今日及已逾期")
                             .font(.caption2)
@@ -215,7 +215,7 @@ struct RemindersNativeView: View {
                         }
                     }
                 }
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studioTile()
 
                 // Section 2: 提醒事项 (Future Scheduled + Undated)
                 VStack(alignment: .leading, spacing: 0) {
@@ -227,7 +227,7 @@ struct RemindersNativeView: View {
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
-                            .background(Color.primary.opacity(0.07), in: Capsule())
+                            .background(Color.primary.opacity(0.07), in: StudioPixelShape())
                         Spacer()
                         Text("后续计划与无日期")
                             .font(.caption2)
@@ -251,7 +251,7 @@ struct RemindersNativeView: View {
                         }
                     }
                 }
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studioTile()
 
                 if !completed.isEmpty {
                     DisclosureGroup("已完成 (\(completed.count))", isExpanded: $showCompleted) {
@@ -263,14 +263,14 @@ struct RemindersNativeView: View {
                         }
                     }
                     .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                    .studioTile()
                 }
             }
             .padding(.horizontal, 14)
             .padding(.top, 8)
             .padding(.bottom, 28)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(StudioBrickPaper())
         .modifier(EmbeddedNavModifier(embedded: embedded, onOpenSettings: { engine.openGlobalSettings() }))
         .alert("自定义循环周期（天）", isPresented: $showCustomRepeatAlert) {
             TextField("输入天数，如 3、5、7", text: $customRepeatInput)
@@ -322,7 +322,7 @@ struct RemindersNativeView: View {
                                 .foregroundStyle(.red)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
-                                .background(Color.red.opacity(0.12), in: Capsule())
+                                .background(Color.red.opacity(0.12), in: StudioPixelShape())
                         }
                         let dateLabel = rem.due_date.isEmpty ? "无日期" : rem.due_date
                         let meta = [rem.list_name, dateLabel, rem.effectiveDueTime].filter { !$0.isEmpty }.joined(separator: " · ")
@@ -335,7 +335,7 @@ struct RemindersNativeView: View {
                                 .foregroundStyle(.tint)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1.5)
-                                .background(Color.primary.opacity(0.07), in: Capsule())
+                                .background(Color.primary.opacity(0.07), in: StudioPixelShape())
                         }
                     }
                 }
@@ -419,8 +419,12 @@ struct ReminderEditorSheet: View {
                     Text("设置具体时间后将自动注册本机定时通知；循环提醒勾选后自动顺延并重排下一次通知。")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(StudioBrickPaper())
             .navigationTitle(existing == nil ? "新建提醒事项" : "编辑提醒事项")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { onDismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -569,7 +573,7 @@ struct RemindersCalendarView: View {
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(Color.primary.opacity(0.08), in: Capsule())
+                                .background(Color.primary.opacity(0.08), in: StudioPixelShape())
                         }
 
                         Button {
@@ -579,7 +583,7 @@ struct RemindersCalendarView: View {
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
-                                .background(Color.primary.opacity(0.08), in: Capsule())
+                                .background(Color.primary.opacity(0.08), in: StudioPixelShape())
                         }
                         .buttonStyle(.plain)
 
@@ -622,7 +626,7 @@ struct RemindersCalendarView: View {
                                         ZStack(alignment: .topTrailing) {
                                             Text("\(d)")
                                                 .font(.subheadline.weight(isSel || isToday ? .bold : .regular).monospacedDigit())
-                                                .foregroundStyle(isSel ? Color(.systemBackground) : (isToday ? Color.accentColor : Color.primary))
+                                                .foregroundStyle(isSel ? Color.studioFloor : (isToday ? Color.accentColor : Color.primary))
                                                 .frame(width: 32, height: 32)
                                                 .background {
                                                     if isSel {
@@ -640,7 +644,7 @@ struct RemindersCalendarView: View {
                                                     .foregroundStyle(Color.white)
                                                     .padding(.horizontal, 3)
                                                     .padding(.vertical, 0.5)
-                                                    .background(badgeColor, in: Capsule())
+                                                    .background(badgeColor, in: StudioPixelShape())
                                                     .offset(x: 4, y: -3)
                                             }
                                         }
@@ -658,7 +662,7 @@ struct RemindersCalendarView: View {
                     }
                 }
                 .padding(14)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studioTile()
 
                 // Selected Day Reminders Card
                 VStack(alignment: .leading, spacing: 10) {
@@ -694,7 +698,7 @@ struct RemindersCalendarView: View {
                                         .font(.caption.weight(.bold))
                                         .foregroundStyle(Color.white)
                                         .frame(width: 24, height: 24)
-                                        .background(tagColor, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                        .background(tagColor, in: StudioPixelShape())
                                     VStack(alignment: .leading, spacing: 3) {
                                         HStack(spacing: 6) {
                                             Text(mark.title)
@@ -704,7 +708,7 @@ struct RemindersCalendarView: View {
                                                 .foregroundStyle(tagColor)
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 1.5)
-                                                .background(tagColor.opacity(0.12), in: Capsule())
+                                                .background(tagColor.opacity(0.12), in: StudioPixelShape())
                                         }
                                         if !mark.note.isEmpty {
                                             Text(mark.note)
@@ -718,7 +722,7 @@ struct RemindersCalendarView: View {
                                     Spacer()
                                 }
                                 .padding(10)
-                                .background(tagColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(tagColor.opacity(0.07), in: StudioPixelShape())
                                 .contextMenu {
                                     Button("删除此行事历标记", role: .destructive) {
                                         engine.deleteCalendarMark(mark.id)
@@ -770,14 +774,14 @@ struct RemindersCalendarView: View {
                                                     .foregroundStyle(.secondary)
                                                     .padding(.horizontal, 6)
                                                     .padding(.vertical, 1.5)
-                                                    .background(Color.primary.opacity(0.06), in: Capsule())
+                                                    .background(Color.primary.opacity(0.06), in: StudioPixelShape())
                                             } else if rem.effectiveRepeatDays > 0 {
                                                 Label(rem.repeatLabel, systemImage: "repeat")
                                                     .font(.caption2.weight(.semibold))
                                                     .foregroundStyle(.tint)
                                                     .padding(.horizontal, 6)
                                                     .padding(.vertical, 1.5)
-                                                    .background(Color.primary.opacity(0.07), in: Capsule())
+                                                    .background(Color.primary.opacity(0.07), in: StudioPixelShape())
                                             }
                                         }
                                     }
@@ -791,13 +795,13 @@ struct RemindersCalendarView: View {
                     }
                 }
                 .padding(14)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studioTile()
             }
             .padding(.horizontal, 14)
             .padding(.top, 8)
             .padding(.bottom, 28)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(StudioBrickPaper())
         .sheet(isPresented: $showAddForDay) {
             ReminderEditorSheet(engine: engine, existing: nil, initialDateStr: selectedDay, onDismiss: { showAddForDay = false })
         }
@@ -847,7 +851,7 @@ struct CalendarScheduleImportSheet: View {
                             .frame(minHeight: 90, maxHeight: 150)
                             .font(.system(.caption, design: .monospaced))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 8)
+                                StudioPixelShape()
                                     .stroke(Color.primary.opacity(0.12), lineWidth: 0.8)
                             )
                             .onChange(of: pasteText) { _, newVal in
@@ -904,8 +908,12 @@ struct CalendarScheduleImportSheet: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(StudioBrickPaper())
             .navigationTitle("导入公司行事历与行程")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { dismiss() }
@@ -955,6 +963,8 @@ private struct EmbeddedNavModifier: ViewModifier {
             content
                 .navigationTitle("提醒事项")
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Color.studioPanel, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: onOpenSettings) {

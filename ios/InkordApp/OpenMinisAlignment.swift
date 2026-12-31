@@ -915,6 +915,8 @@ struct AgentSkillsManagerView: View {
         }
         .navigationTitle("SKILL.md 技能库")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
@@ -970,8 +972,12 @@ private struct SkillEditorSheet: View {
                         .font(.footnote.monospaced())
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.studioFloor)
             .navigationTitle(existing == nil ? "新建技能" : "编辑技能")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { onDismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -1041,7 +1047,7 @@ struct AgentProfilesManagerView: View {
                                                 .foregroundStyle(.green)
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 1)
-                                                .background(Color.green.opacity(0.14), in: Capsule())
+                                                .background(Color.green.opacity(0.14), in: StudioPixelShape())
                                         }
                                     }
                                     Text("\(p.provider.label) · \(p.model)")
@@ -1067,6 +1073,8 @@ struct AgentProfilesManagerView: View {
         }
         .navigationTitle("多模型档案")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -1101,8 +1109,12 @@ struct AgentProfilesManagerView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
+                .scrollContentBackground(.hidden)
+                .background(Color.studioFloor)
                 .navigationTitle("新增模型档案")
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Color.studioPanel, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { showAdd = false } }
                     ToolbarItem(placement: .confirmationAction) {
@@ -1300,6 +1312,8 @@ struct BidirectionalMCPCenterView: View {
         }
         .navigationTitle("双向 MCP 中心")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             if tab == 0 {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -1325,8 +1339,12 @@ struct BidirectionalMCPCenterView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
+                .scrollContentBackground(.hidden)
+                .background(Color.studioFloor)
                 .navigationTitle("添加外部 MCP")
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Color.studioPanel, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { showAddServer = false } }
                     ToolbarItem(placement: .confirmationAction) {
@@ -1349,8 +1367,12 @@ struct BidirectionalMCPCenterView: View {
                             .font(.caption.monospaced())
                     }
                 }
+                .scrollContentBackground(.hidden)
+                .background(Color.studioFloor)
                 .navigationTitle("导入 MCP JSON")
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Color.studioPanel, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { showImportJSON = false } }
                     ToolbarItem(placement: .confirmationAction) {

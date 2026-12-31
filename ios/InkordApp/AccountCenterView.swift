@@ -41,6 +41,8 @@ struct AccountCenterView: View {
             }
             .navigationTitle("登录中心")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
@@ -106,12 +108,7 @@ struct AccountCenterView: View {
                 }
                 .padding(.vertical, 4)
 
-                Picker("模式", selection: $authMode) {
-                    Text("登录").tag(0)
-                    Text("注册账号").tag(1)
-                    Text("忘记密码").tag(2)
-                }
-                .pickerStyle(.segmented)
+                StudioSegmented(selection: $authMode, choices: [(0, "登录"), (1, "注册账号"), (2, "忘记密码")])
             }
 
             if authMode == 0 {
@@ -259,6 +256,8 @@ struct AccountCenterView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.studioFloor)
     }
 
     // MARK: - Logged-In Account + Cloud Sync + Family Hub
@@ -270,7 +269,7 @@ struct AccountCenterView: View {
                 HStack(spacing: 12) {
                     Text(user.avatarInitial)
                         .font(.title2.bold())
-                        .foregroundStyle(Color(.systemBackground))
+                        .foregroundStyle(Color.studioFloor)
                         .frame(width: 48, height: 48)
                         .background(Color.primary, in: Circle())
 
@@ -283,7 +282,7 @@ struct AccountCenterView: View {
                                 .foregroundStyle(user.isOwner ? Color.orange : Color.blue)
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 2)
-                                .background((user.isOwner ? Color.orange : Color.blue).opacity(0.14), in: Capsule())
+                                .background((user.isOwner ? Color.orange : Color.blue).opacity(0.14), in: StudioPixelShape())
                         }
                         Text("@\(user.username)\(user.email.isEmpty ? " · 未绑定密保邮箱" : " · \(user.email)")")
                             .font(.caption)
@@ -315,11 +314,7 @@ struct AccountCenterView: View {
                     }
 
                 if hub.autoCloudSyncEnabled {
-                    Picker("同步方式", selection: $hub.autoCloudSyncMode) {
-                        Text("每天定时").tag("daily")
-                        Text("按间隔小时").tag("interval")
-                    }
-                    .pickerStyle(.segmented)
+                    StudioSegmented(selection: $hub.autoCloudSyncMode, choices: [("daily", "每天定时"), ("interval", "按间隔小时")])
 
                     if hub.autoCloudSyncMode == "daily" {
                         DatePicker(
@@ -395,7 +390,7 @@ struct AccountCenterView: View {
                                 showJoinFamilyAlert = true
                             }
                             .font(.caption.weight(.semibold))
-                            .buttonStyle(.bordered)
+                            .buttonStyle(StudioOutlineButtonStyle())
                             .tint(.primary)
                         }
                     }
@@ -420,7 +415,7 @@ struct AccountCenterView: View {
                                             .foregroundStyle(.green)
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
-                                            .background(Color.green.opacity(0.14), in: Capsule())
+                                            .background(Color.green.opacity(0.14), in: StudioPixelShape())
                                     }
                                 }
                                 Text("成员 \(fam.members.count) 人 · 共享账本 \(fam.sharedBooks.count) 个")
@@ -441,7 +436,7 @@ struct AccountCenterView: View {
                                     }
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 5)
-                                    .background(Color.primary.opacity(0.08), in: Capsule())
+                                    .background(Color.primary.opacity(0.08), in: StudioPixelShape())
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -479,7 +474,7 @@ struct AccountCenterView: View {
                                         .foregroundStyle(.green)
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 2)
-                                        .background(Color.green.opacity(0.14), in: Capsule())
+                                        .background(Color.green.opacity(0.14), in: StudioPixelShape())
                                 } else {
                                     Text("未开启")
                                         .font(.caption2)
@@ -496,7 +491,7 @@ struct AccountCenterView: View {
                                         engine.showToast("已切换到家庭共享 AI 配置")
                                     }
                                     .font(.caption.weight(.semibold))
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(StudioOutlineButtonStyle())
                                     .controlSize(.mini)
 
                                     Button("停止共享", role: .destructive) {
@@ -506,7 +501,7 @@ struct AccountCenterView: View {
                                         }
                                     }
                                     .font(.caption.weight(.semibold))
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(StudioOutlineButtonStyle())
                                     .controlSize(.mini)
                                 }
                             } else {
@@ -517,7 +512,7 @@ struct AccountCenterView: View {
                                     }
                                 }
                                 .font(.caption.weight(.semibold))
-                                .buttonStyle(.bordered)
+                                .buttonStyle(StudioOutlineButtonStyle())
                                 .controlSize(.mini)
                             }
                         }
@@ -628,7 +623,7 @@ struct AccountCenterView: View {
                                 engine.showToast("已复制 \(inv.code)")
                             }
                             .font(.caption)
-                            .buttonStyle(.bordered)
+                            .buttonStyle(StudioOutlineButtonStyle())
                             .tint(.primary)
                         }
                         .swipeActions(edge: .trailing) {
@@ -673,7 +668,9 @@ struct AccountCenterView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.studioFloor)
         .refreshable {
             await hub.refreshMe()
             if hub.currentUser?.isOwner == true {
@@ -703,8 +700,12 @@ struct AccountCenterView: View {
                     SecureField("新密码（至少 6 位）", text: $editNewPw)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.studioFloor)
             .navigationTitle("编辑账号资料")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { showProfileSheet = false } }
                 ToolbarItem(placement: .confirmationAction) {

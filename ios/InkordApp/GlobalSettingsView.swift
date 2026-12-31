@@ -75,15 +75,7 @@ struct GlobalSettingsView: View {
 
                 // 0.5 Appearance, Theme & Pixel Studio Landing
                 Section {
-                    Picker("深色与浅色模式", selection: Binding(
-                        get: { engine.appearanceMode },
-                        set: { engine.setAppearanceMode($0) }
-                    )) {
-                        ForEach(InkordAppearanceMode.allCases) { mode in
-                            Text(mode.label).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    StudioSegmented(selection: Binding(get: { engine.appearanceMode }, set: { engine.setAppearanceMode($0) }), choices: InkordAppearanceMode.allCases.map { ($0, $0.label) })
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("主题配色")
@@ -110,7 +102,7 @@ struct GlobalSettingsView: View {
                                         .foregroundStyle(selected ? Color.white : Color.primary)
                                         .background(
                                             selected ? style.swatchColor : Color.primary.opacity(0.07),
-                                            in: Capsule()
+                                            in: StudioPixelShape()
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -440,9 +432,13 @@ struct GlobalSettingsView: View {
                     LabeledContent("连接中心", value: engine.hub.isLoggedIn ? (engine.hub.activeFamily != nil ? "已登录 · 家庭协同" : "已登录 · 云同步") : "纯本地离线")
                 }
             }
-            .listStyle(.insetGrouped)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.studioFloor)
             .navigationTitle("全局设置")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
@@ -555,6 +551,8 @@ struct GlobalSettingsView: View {
                         .padding(24)
                         .navigationTitle("导出备份")
                         .navigationBarTitleDisplayMode(.inline)
+                        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+                        .toolbarBackground(.visible, for: .navigationBar)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("完成") { showShareSheet = false }
@@ -573,7 +571,7 @@ struct GlobalSettingsView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .frame(width: 28, height: 28)
-                .background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .background(color, in: StudioPixelShape())
             Text(title)
                 .font(.subheadline)
             Spacer()
@@ -678,9 +676,13 @@ struct LedgerImportExportView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.studioFloor)
         .navigationTitle("账单导入与导出")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .fileImporter(
             isPresented: $showImportPicker,
             allowedContentTypes: [.commaSeparatedText, .plainText, .json, UTType(filenameExtension: "csv") ?? .plainText],
@@ -750,8 +752,12 @@ struct LedgerImportExportView: View {
                             .listRowBackground(Color.clear)
                         }
                     }
+                    .scrollContentBackground(.hidden)
+                    .background(Color.studioFloor)
                     .navigationTitle("导入账单预览")
                     .navigationBarTitleDisplayMode(.inline)
+                    .toolbarBackground(Color.studioPanel, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("取消") { importPreview = nil }
@@ -781,6 +787,8 @@ struct LedgerImportExportView: View {
                     .padding(24)
                     .navigationTitle("导出账单")
                     .navigationBarTitleDisplayMode(.inline)
+                    .toolbarBackground(Color.studioPanel, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("完成") { showExportSheet = false }
@@ -849,9 +857,13 @@ struct ShortcutsGuideSettingsView: View {
                 intentItem("墨序新建知识库笔记", desc: "离线直接写入本地 Markdown 知识库")
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.studioFloor)
         .navigationTitle("快捷指令说明")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
     }
 
     private func intentItem(_ title: String, desc: String) -> some View {
@@ -964,5 +976,7 @@ struct CloudSyncSettingsView: View {
         }
         .navigationTitle("服务器云协同")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
     }
 }

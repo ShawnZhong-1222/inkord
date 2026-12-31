@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 import SwiftUI
+import UIKit
 import WidgetKit
 
 // MARK: - App & Home Screen Widget Synchronized Appearance + Theme
@@ -44,7 +45,7 @@ enum InkordThemeStyle: String, Codable, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .ink: return "水墨黑白"
+        case .ink: return "木色工作室"
         case .bamboo: return "青竹森绿"
         case .ocean: return "深海蔚蓝"
         case .amber: return "暖橘焦糖"
@@ -54,7 +55,7 @@ enum InkordThemeStyle: String, Codable, CaseIterable, Identifiable {
 
     var swatchColor: Color {
         switch self {
-        case .ink: return Color(red: 0.16, green: 0.17, blue: 0.20)
+        case .ink: return StudioPalette.color(0xC18B50)
         case .bamboo: return Color(red: 0.16, green: 0.56, blue: 0.40)
         case .ocean: return Color(red: 0.14, green: 0.46, blue: 0.86)
         case .amber: return Color(red: 0.86, green: 0.46, blue: 0.16)
@@ -65,55 +66,153 @@ enum InkordThemeStyle: String, Codable, CaseIterable, Identifiable {
     func accentColor(for scheme: ColorScheme) -> Color {
         switch self {
         case .ink:
-            return scheme == .dark ? Color(red: 0.94, green: 0.95, blue: 0.96) : Color(red: 0.11, green: 0.12, blue: 0.15)
+            return scheme == .dark ? StudioPalette.color(0xF4BF77) : StudioPalette.color(0x855022)
         case .bamboo:
-            return scheme == .dark ? Color(red: 0.32, green: 0.78, blue: 0.58) : Color(red: 0.12, green: 0.50, blue: 0.35)
+            return StudioPalette.color(scheme == .dark ? 0x52C794 : 0x1F8059)
         case .ocean:
-            return scheme == .dark ? Color(red: 0.42, green: 0.70, blue: 0.98) : Color(red: 0.12, green: 0.44, blue: 0.84)
+            return StudioPalette.color(scheme == .dark ? 0x6BB3FA : 0x1F70D6)
         case .amber:
-            return scheme == .dark ? Color(red: 0.96, green: 0.62, blue: 0.28) : Color(red: 0.82, green: 0.42, blue: 0.12)
+            return StudioPalette.color(scheme == .dark ? 0xF59E47 : 0xAA5316)
         case .plum:
-            return scheme == .dark ? Color(red: 0.74, green: 0.56, blue: 0.96) : Color(red: 0.52, green: 0.28, blue: 0.78)
+            return StudioPalette.color(scheme == .dark ? 0xBD8FF5 : 0x8547C7)
         }
     }
 
     var tintColor: Color {
         switch self {
-        case .ink: return .primary
-        case .bamboo: return Color(red: 0.16, green: 0.58, blue: 0.42)
-        case .ocean: return Color(red: 0.16, green: 0.48, blue: 0.88)
-        case .amber: return Color(red: 0.88, green: 0.48, blue: 0.16)
-        case .plum: return Color(red: 0.58, green: 0.36, blue: 0.86)
+        case .ink: return Color.studioAccent
+        case .bamboo: return StudioPalette.dynamic(0x1F8059, 0x52C794)
+        case .ocean: return StudioPalette.dynamic(0x1F70D6, 0x6BB3FA)
+        case .amber: return StudioPalette.dynamic(0xAA5316, 0xF59E47)
+        case .plum: return StudioPalette.dynamic(0x8547C7, 0xBD8FF5)
         }
     }
 
-    func widgetPaper(for scheme: ColorScheme) -> Color {
-        switch (self, scheme) {
-        case (.ink, .dark): return Color(red: 0.09, green: 0.10, blue: 0.095)
-        case (.ink, _): return Color(red: 0.96, green: 0.96, blue: 0.945)
-        case (.bamboo, .dark): return Color(red: 0.07, green: 0.12, blue: 0.10)
-        case (.bamboo, _): return Color(red: 0.93, green: 0.97, blue: 0.95)
-        case (.ocean, .dark): return Color(red: 0.07, green: 0.10, blue: 0.15)
-        case (.ocean, _): return Color(red: 0.93, green: 0.96, blue: 0.99)
-        case (.amber, .dark): return Color(red: 0.14, green: 0.10, blue: 0.07)
-        case (.amber, _): return Color(red: 0.99, green: 0.96, blue: 0.92)
-        case (.plum, .dark): return Color(red: 0.11, green: 0.08, blue: 0.15)
-        case (.plum, _): return Color(red: 0.96, green: 0.94, blue: 0.99)
-        }
-    }
+    func widgetPaper(for scheme: ColorScheme) -> Color { StudioPalette.floor(scheme) }
+    func widgetCard(for scheme: ColorScheme) -> Color { StudioPalette.panel(scheme) }
 
-    func widgetCard(for scheme: ColorScheme) -> Color {
-        switch (self, scheme) {
-        case (.ink, .dark): return Color(red: 0.145, green: 0.155, blue: 0.15)
-        case (.bamboo, .dark): return Color(red: 0.11, green: 0.18, blue: 0.15)
-        case (.ocean, .dark): return Color(red: 0.11, green: 0.15, blue: 0.22)
-        case (.amber, .dark): return Color(red: 0.20, green: 0.15, blue: 0.11)
-        case (.plum, .dark): return Color(red: 0.17, green: 0.13, blue: 0.22)
-        default: return Color.white
-        }
-    }
 }
 
+// One native pixel design system, shared with all home widgets.
+enum StudioPalette {
+    static func color(_ hex: UInt32) -> Color {
+        Color(red: Double((hex >> 16) & 255) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
+    }
+    static func floor(_ scheme: ColorScheme) -> Color { color(scheme == .dark ? 0x211B16 : 0xF2E6D2) }
+    static func panel(_ scheme: ColorScheme) -> Color { color(scheme == .dark ? 0x30251D : 0xFFF5DF) }
+    static func edge(_ scheme: ColorScheme) -> Color { color(scheme == .dark ? 0x806044 : 0xB38A5B) }
+    static func ink(_ scheme: ColorScheme) -> Color { color(scheme == .dark ? 0xF8EAD4 : 0x2B2016) }
+    static func muted(_ scheme: ColorScheme) -> Color { color(scheme == .dark ? 0xC7AE92 : 0x6B513A) }
+    static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+        })
+    }
+}
+extension Color {
+    static let studioFloor = StudioPalette.dynamic(0xF2E6D2, 0x211B16)
+    static let studioPanel = StudioPalette.dynamic(0xFFF5DF, 0x30251D)
+    static let studioInset = StudioPalette.dynamic(0xE8D3B2, 0x403126)
+    static let studioEdge = StudioPalette.dynamic(0xB38A5B, 0x806044)
+    static let studioInk = StudioPalette.dynamic(0x2B2016, 0xF8EAD4)
+    static let studioMuted = StudioPalette.dynamic(0x6B513A, 0xC7AE92)
+    static let studioAccent = StudioPalette.dynamic(0x855022, 0xF4BF77)
+}
+struct StudioPixelShape: InsettableShape {
+    var amount: CGFloat = 0
+    func inset(by amount: CGFloat) -> StudioPixelShape { var copy = self; copy.amount += amount; return copy }
+    func path(in rect: CGRect) -> Path {
+        let r = rect.insetBy(dx: amount, dy: amount)
+        let c = max(0, min(4, min(r.width, r.height) / 4))
+        var p = Path()
+        p.move(to: CGPoint(x:r.minX+c,y:r.minY))
+        p.addLine(to: CGPoint(x:r.maxX-c,y:r.minY)); p.addLine(to: CGPoint(x:r.maxX-c,y:r.minY+c)); p.addLine(to: CGPoint(x:r.maxX,y:r.minY+c))
+        p.addLine(to: CGPoint(x:r.maxX,y:r.maxY-c)); p.addLine(to: CGPoint(x:r.maxX-c,y:r.maxY-c)); p.addLine(to: CGPoint(x:r.maxX-c,y:r.maxY))
+        p.addLine(to: CGPoint(x:r.minX+c,y:r.maxY)); p.addLine(to: CGPoint(x:r.minX+c,y:r.maxY-c)); p.addLine(to: CGPoint(x:r.minX,y:r.maxY-c))
+        p.addLine(to: CGPoint(x:r.minX,y:r.minY+c)); p.addLine(to: CGPoint(x:r.minX+c,y:r.minY+c)); p.closeSubpath()
+        return p
+    }
+}
+extension View {
+    func studioTile(_ fill: Color = .studioPanel, edge: Color = .studioEdge) -> some View {
+        background(fill, in: StudioPixelShape()).overlay(StudioPixelShape().strokeBorder(edge, lineWidth: 1.5).allowsHitTesting(false))
+    }
+}
+struct StudioBrickPaper: View {
+    var paper: Color = .studioFloor
+    var edge: Color = .studioEdge
+    var framed: Bool = false
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(paper))
+            let row: CGFloat = 24, block: CGFloat = 64
+            for (n, y) in stride(from: CGFloat(0), to: size.height, by: row).enumerated() {
+                context.fill(Path(CGRect(x:0,y:y,width:size.width,height:1)), with: .color(edge.opacity(0.13)))
+                for x in stride(from: n.isMultiple(of: 2) ? CGFloat(0) : -block/2, to: size.width, by:block) {
+                    context.fill(Path(CGRect(x:x,y:y,width:1,height:row)),with:.color(edge.opacity(0.13)))
+                }
+            }
+            if framed {
+                context.stroke(StudioPixelShape().inset(by: 2).path(in: CGRect(origin:.zero,size:size)),with:.color(edge),lineWidth:3)
+                context.fill(Path(CGRect(x:8,y:8,width:max(0,size.width-16),height:3)),with:.color(edge.opacity(0.5)))
+                context.fill(Path(CGRect(x:8,y:size.height-11,width:max(0,size.width-16),height:3)),with:.color(edge.opacity(0.5)))
+            }
+        }.accessibilityHidden(true).allowsHitTesting(false)
+    }
+}
+struct StudioGlyph: View {
+    let kind: String
+    var size: CGFloat = 28
+    var ink: Color = .studioInk
+    private var rows: [String] {
+        switch kind {
+        case "plus": return ["00000000","00011000","00011000","01111110","01111110","00011000","00011000","00000000"]
+        case "check": return ["00000000","00000010","00000110","00001100","01011000","01110000","00100000","00000000"]
+        case "pin": return ["00111100","00111100","00011000","01111110","01111110","00011000","00010000","00010000"]
+        case "today": return ["01100110","11111111","12222221","13333331","13003031","13333331","13003031","11111111"]
+        case "ledger": return ["00111100","01222210","12233221","12322321","12233221","12232221","01222210","00111100"]
+        case "wiki": return ["00000000","01110110","01210121","01210121","01210121","01110110","11111111","11111111"]
+        case "kitchen": return ["00100100","00100100","00000000","11111110","12222211","12222211","01222100","00111000"]
+        default: return ["00111100","01111110","11222211","12033021","12222221","11111111","01000010","01000010"]
+        }
+    }
+    var body: some View {
+        Canvas { context, canvasSize in
+            let u = min(canvasSize.width,canvasSize.height)/8
+            let colors: [Character: Color] = ["1": ink,"2": StudioPalette.color(0xD39A51),"3": StudioPalette.color(0x7DAA75)]
+            for (y,row) in rows.enumerated() {
+                for (x,pixel) in row.enumerated() {
+                    if let c = colors[pixel] { context.fill(Path(CGRect(x:CGFloat(x)*u,y:CGFloat(y)*u,width:u,height:u)),with:.color(c)) }
+                }
+            }
+        }.frame(width:size,height:size).accessibilityHidden(true)
+    }
+}
+struct StudioSegmented<Value: Hashable>: View {
+    @Binding var selection: Value
+    let choices: [(Value,String)]
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(Array(choices.indices), id: \.self) { idx in
+                Button { selection = choices[idx].0 } label: {
+                    Text(choices[idx].1).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.68)
+                        .foregroundStyle(selection == choices[idx].0 ? Color.studioFloor : Color.studioInk)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .studioTile(selection == choices[idx].0 ? .studioAccent : .studioPanel)
+                }.buttonStyle(.plain)
+                .accessibilityAddTraits(selection == choices[idx].0 ? .isSelected : [])
+            }
+        }.padding(3).background(Color.studioInset)
+    }
+}
+struct StudioOutlineButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.foregroundStyle(Color.studioInk)
+            .padding(.horizontal,10).padding(.vertical,7).frame(minHeight: 44)
+            .studioTile(configuration.isPressed ? .studioInset : .studioPanel)
+    }
+}
 enum InkordConfig {
     static let defaultBaseURLString = "https://your-inkord-hub.example.com"
     static let baseURL = URL(string: defaultBaseURLString)!

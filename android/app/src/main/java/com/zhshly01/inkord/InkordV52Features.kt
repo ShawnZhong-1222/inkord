@@ -65,37 +65,39 @@ enum class AndroidThemeStyle(
     val darkSurfaceHex: Long,
     val lightBgHex: Long
 ) {
-    INK("ink", "水墨黑白", 0xFF282B33, 0xFFF5F6F8, 0xFF111318, 0xFF000000, 0xFF14161B, 0xFFF2F2F7),
-    BAMBOO("bamboo", "青竹森绿", 0xFF298F66, 0xFF52C794, 0xFF1F8059, 0xFF08120E, 0xFF12211B, 0xFFEEF7F2),
-    OCEAN("ocean", "深海蔚蓝", 0xFF2475DB, 0xFF6BB3FA, 0xFF1F70D6, 0xFF070E18, 0xFF111C2D, 0xFFEEF5FC),
-    AMBER("amber", "暖橘焦糖", 0xFFDB7529, 0xFFF59E47, 0xFFD16B1F, 0xFF140D08, 0xFF221811, 0xFFFCF5EB),
-    PLUM("plum", "暮紫霞光", 0xFF8F57D1, 0xFFBD8FF5, 0xFF8547C7, 0xFF100A18, 0xFF1D142B, 0xFFF5F0FC);
+    INK("ink", "木色工作室", 0xFFC18B50, 0xFFF4BF77, 0xFF855022, 0xFF211B16, 0xFF30251D, 0xFFF2E6D2),
+    BAMBOO("bamboo", "青竹森绿", 0xFF298F66, 0xFF52C794, 0xFF1F8059, 0xFF211B16, 0xFF30251D, 0xFFF2E6D2),
+    OCEAN("ocean", "深海蔚蓝", 0xFF2475DB, 0xFF6BB3FA, 0xFF1F70D6, 0xFF211B16, 0xFF30251D, 0xFFF2E6D2),
+    AMBER("amber", "暖橘焦糖", 0xFFDB7529, 0xFFF59E47, 0xFFAA5316, 0xFF211B16, 0xFF30251D, 0xFFF2E6D2),
+    PLUM("plum", "暮紫霞光", 0xFF8F57D1, 0xFFBD8FF5, 0xFF8547C7, 0xFF211B16, 0xFF30251D, 0xFFF2E6D2);
 
     fun toColorScheme(dark: Boolean): ColorScheme = if (dark) {
         darkColorScheme(
             primary = Color(darkPrimaryHex),
-            onPrimary = if (this == INK) Color(0xFF000000) else Color(0xFF08100C),
-            secondary = Color(0xFF9AA3B2),
+            onPrimary = Color(0xFF211B16),
+            secondary = Color(0xFFC7AE92),
             background = Color(darkBgHex),
             surface = Color(darkSurfaceHex),
-            surfaceVariant = Color(darkSurfaceHex).copy(alpha = 0.85f),
-            onBackground = Color(0xFFF5F6F8),
-            onSurface = Color(0xFFF5F6F8),
-            onSurfaceVariant = Color(0xFF9BA4B5),
-            outline = Color(0xFF2B2F3A)
+            surfaceContainer = Color(0xFF30251D), surfaceContainerHigh = Color(0xFF403126), surfaceContainerHighest = Color(0xFF403126), surfaceContainerLow = Color(0xFF30251D), surfaceContainerLowest = Color(0xFF211B16),
+            surfaceVariant = Color(0xFF403126),
+            onBackground = Color(0xFFF8EAD4),
+            onSurface = Color(0xFFF8EAD4),
+            onSurfaceVariant = Color(0xFFC7AE92),
+            outline = Color(0xFF806044)
         )
     } else {
         lightColorScheme(
             primary = Color(lightPrimaryHex),
-            onPrimary = Color(0xFFFFFFFF),
-            secondary = Color(0xFF6B7280),
+            onPrimary = Color(0xFFFFF5DF),
+            secondary = Color(0xFF6B513A),
             background = Color(lightBgHex),
-            surface = Color(0xFFFFFFFF),
-            surfaceVariant = Color(0xFFE5E5EA),
-            onBackground = Color(0xFF111318),
-            onSurface = Color(0xFF111318),
-            onSurfaceVariant = Color(0xFF6B7280),
-            outline = Color(0xFFD1D1D6)
+            surface = Color(0xFFFFF5DF),
+            surfaceContainer = Color(0xFFFFF5DF), surfaceContainerHigh = Color(0xFFE8D3B2), surfaceContainerHighest = Color(0xFFE8D3B2), surfaceContainerLow = Color(0xFFFFF5DF), surfaceContainerLowest = Color(0xFFF2E6D2),
+            surfaceVariant = Color(0xFFE8D3B2),
+            onBackground = Color(0xFF2B2016),
+            onSurface = Color(0xFF2B2016),
+            onSurfaceVariant = Color(0xFF6B513A),
+            outline = Color(0xFFB38A5B)
         )
     }
 
@@ -497,7 +499,7 @@ fun DishArtCover(dish: KitchenDish, sizeDp: Int = 60, cornerDp: Int = 12) {
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
-            .clip(RoundedCornerShape(cornerDp.dp))
+            .clip(StudioPixel)
             .background(Brush.linearGradient(colors)),
         contentAlignment = Alignment.Center
     ) {
@@ -561,7 +563,7 @@ fun DishPhotoLightboxDialog(
                                 bitmap = bmp.asImageBitmap(),
                                 contentDescription = dish.name,
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(16.dp))
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(StudioPixel)
                             )
                         } else {
                             DishArtCover(dish = dish, sizeDp = 160, cornerDp = 24)
@@ -584,7 +586,7 @@ fun DishPhotoLightboxDialog(
                         Text(dish.name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         Text(
                             dish.category, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)).padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.clip(StudioPixel).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)).padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                         if (dish.favorite) {
                             Icon(Icons.Filled.Favorite, contentDescription = null, tint = Color(0xFFEC4899), modifier = Modifier.size(16.dp))
@@ -638,7 +640,7 @@ fun DishPhotoLightboxDialog(
                                             fontWeight = FontWeight.Medium,
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .clip(RoundedCornerShape(9.dp))
+                                                .clip(StudioPixel)
                                                 .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                                                 .padding(horizontal = 10.dp, vertical = 7.dp)
                                         )

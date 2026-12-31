@@ -68,12 +68,12 @@ struct InkPrimaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(destructive ? Color.white : Color(.systemBackground))
+            .foregroundStyle(destructive ? Color.white : Color.studioFloor)
             .padding(.horizontal, compact ? 12 : 16)
             .padding(.vertical, compact ? 7 : 10)
             .background(
-                (destructive ? Color.red : Color.primary).opacity(configuration.isPressed ? 0.78 : 1.0),
-                in: RoundedRectangle(cornerRadius: compact ? 10 : 12, style: .continuous)
+                (destructive ? Color.red : Color.studioAccent).opacity(configuration.isPressed ? 0.78 : 1.0),
+                in: StudioPixelShape()
             )
     }
 }
@@ -97,18 +97,18 @@ struct InkordMainView: View {
             GeometryReader { geometry in
                 let expanded = engine.studioPanel == .chat
                 let stageHeight: CGFloat = expanded || geometry.size.height < 440
-                    ? 0 : min(geometry.size.height * 0.52, 460)
+                    ? 0 : min(geometry.size.height * 0.49, 440)
                 VStack(spacing: 0) {
                     PixelStudioNativeView(engine: engine, hub: hub, agent: agent, sceneVisible: stageHeight > 0 && engine.studioPanel == nil)
                         .frame(height: stageHeight)
                         .clipped()
                         .accessibilityHidden(stageHeight == 0)
                         .allowsHitTesting(stageHeight > 0)
-                    if stageHeight > 0 { Divider() }
+                    if stageHeight > 0 { Rectangle().fill(Color.studioEdge).frame(height: 3) }
                     AgentChatNativeView(engine: engine, agent: agent, embedded: true)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .background(Color(.systemGroupedBackground))
+                .background(StudioBrickPaper())
             }
             .opacity(engine.studioPanel == nil || engine.studioPanel == .chat ? 1 : 0)
             .allowsHitTesting(engine.studioPanel == nil || engine.studioPanel == .chat)
@@ -129,10 +129,10 @@ struct InkordMainView: View {
             if let msg = engine.toastMessage {
                 Text(msg)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color(.systemBackground))
+                    .foregroundStyle(Color.studioFloor)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 9)
-                    .background(Color.primary, in: Capsule())
+                    .background(Color.primary, in: StudioPixelShape())
                     .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
                     .padding(.top, 10)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -196,7 +196,7 @@ private struct AppUpdatePromptSheet: View {
                     }
                     .frame(maxHeight: 130)
                     .padding(12)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .studioTile()
                 }
 
                 VStack(spacing: 10) {
@@ -227,7 +227,7 @@ private struct AppUpdatePromptSheet: View {
                                 .font(.subheadline.weight(.medium))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(Color.primary.opacity(0.08), in: StudioPixelShape())
                         }
                         .buttonStyle(.plain)
                     }
@@ -263,6 +263,8 @@ private struct AppUpdatePromptSheet: View {
             .padding(20)
             .navigationTitle("服务器推送更新")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
         }
     }
 
@@ -318,20 +320,20 @@ struct StudioRoomView: View {
                 }
                 .accessibilityLabel("返回工作室")
                 Spacer()
-                Label(room.0, systemImage: room.1)
+                HStack(spacing: 7) { StudioGlyph(kind: panel == .today ? "today" : panel == .ledger ? "ledger" : panel == .wiki ? "wiki" : "kitchen", size: 24); Text(room.0) }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(engine.themeStyle.tintColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+                    .studioTile(Color.studioInset)
             }
             .padding(.horizontal, 16)
-            .background(Color(.systemBackground))
-            Divider()
+            .background(StudioBrickPaper())
+            Rectangle().fill(Color.studioEdge).frame(height: 3)
             roomContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Color(.systemGroupedBackground))
+        .background(StudioBrickPaper())
         .tint(engine.themeStyle.tintColor)
     }
 
@@ -393,15 +395,10 @@ struct TodayNativeView: View {
 
         return NavigationStack {
             VStack(spacing: 0) {
-                Picker("今天分页", selection: $engine.todaySubSection) {
-                    Text("概览").tag(TodaySubSection.overview)
-                    Text("提醒事项 (\(openRem.count))").tag(TodaySubSection.reminders)
-                    Text("日历").tag(TodaySubSection.calendar)
-                }
-                .pickerStyle(.segmented)
+                StudioSegmented(selection: $engine.todaySubSection, choices: [(TodaySubSection.overview, "概览"), (.reminders, "提醒事项 (\(openRem.count))"), (.calendar, "日历")])
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(Color(.systemGroupedBackground))
+                .background(StudioBrickPaper())
 
                 switch engine.todaySubSection {
                 case .reminders:
@@ -463,7 +460,7 @@ struct TodayNativeView: View {
                                 }
                             }
                             .padding(14)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                            .studioTile()
 
                             // Card 2: 提醒事项 (Future Scheduled + Undated)
                             VStack(alignment: .leading, spacing: 8) {
@@ -497,7 +494,7 @@ struct TodayNativeView: View {
                                 }
                             }
                             .padding(14)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                            .studioTile()
 
                             // Local & Shared Kitchen Today's Meals Summary
                             VStack(alignment: .leading, spacing: 8) {
@@ -529,12 +526,12 @@ struct TodayNativeView: View {
                                 }
                             }
                             .padding(14)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                            .studioTile()
                         }
                         .padding(.horizontal, 14)
                         .padding(.bottom, 24)
                     }
-                    .background(Color(.systemGroupedBackground))
+                    .background(StudioBrickPaper())
                     .refreshable {
                         engine.loadFromLocalVault()
                         engine.wikiStore.reload()
@@ -547,9 +544,11 @@ struct TodayNativeView: View {
                     }
                 }
             }
-            .background(Color(.systemGroupedBackground))
+            .background(StudioBrickPaper())
             .navigationTitle("今天 · \(String(InkordFmt.todayString().dropFirst(5)))")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -631,7 +630,7 @@ struct TodayNativeView: View {
                                 .foregroundStyle(.red)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
-                                .background(Color.red.opacity(0.12), in: Capsule())
+                                .background(Color.red.opacity(0.12), in: StudioPixelShape())
                         }
                         let shortDate = rem.due_date.count >= 10 ? String(rem.due_date.dropFirst(5)) : (rem.due_date.isEmpty ? "无日期" : rem.due_date)
                         let datePiece = (isTodaySection && !overdue) ? "" : shortDate
@@ -667,7 +666,7 @@ struct TodayNativeView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(11)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 13))
+            .studioTile()
         }
         .buttonStyle(.plain)
     }

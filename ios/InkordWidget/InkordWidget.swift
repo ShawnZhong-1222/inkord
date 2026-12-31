@@ -60,13 +60,13 @@ private struct InkPalette {
     var paper: Color { theme.widgetPaper(for: scheme) }
     var card: Color { theme.widgetCard(for: scheme) }
     var ink: Color {
-        scheme == .dark ? Color(red: 0.95, green: 0.95, blue: 0.925) : Color(red: 0.10, green: 0.11, blue: 0.10)
+        StudioPalette.ink(scheme)
     }
     var muted: Color {
-        scheme == .dark ? Color(red: 0.62, green: 0.64, blue: 0.62) : Color(red: 0.42, green: 0.44, blue: 0.42)
+        StudioPalette.muted(scheme)
     }
     var line: Color {
-        scheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)
+        StudioPalette.edge(scheme).opacity(0.55)
     }
     var ok: Color {
         scheme == .dark ? Color(red: 0.36, green: 0.78, blue: 0.54) : Color(red: 0.14, green: 0.50, blue: 0.32)
@@ -75,9 +75,7 @@ private struct InkPalette {
         scheme == .dark ? Color(red: 0.94, green: 0.44, blue: 0.37) : Color(red: 0.78, green: 0.22, blue: 0.17)
     }
     var accent: Color {
-        theme == .ink
-            ? (scheme == .dark ? Color(red: 0.38, green: 0.66, blue: 0.98) : Color(red: 0.14, green: 0.44, blue: 0.86))
-            : theme.accentColor(for: scheme)
+        theme.accentColor(for: scheme)
     }
 }
 
@@ -86,7 +84,7 @@ private struct PixelWidgetPaper: View {
     let palette: InkPalette
     var body: some View {
         ZStack {
-            palette.paper
+            StudioBrickPaper(paper: palette.paper, edge: StudioPalette.edge(palette.scheme), framed: true)
             VStack {
                 HStack {
                     pixelCorner
@@ -162,10 +160,10 @@ struct LedgerBudgetWidgetView: View {
             HStack(spacing: 4) {
                 LedgerIconBadge(rawIcon: l?.bookIcon ?? "icon:book", name: l?.bookName ?? "账本", size: 13, style: .plain)
                 Text("\(l?.monthLabel ?? "本月")账单")
-                    .font(.system(size: 11.5, weight: .bold))
+                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                     .lineLimit(1)
                 Spacer()
-                Image(systemName: "plus.circle.fill")
+                StudioGlyph(kind: "plus", size: 14, ink: palette.ink)
                     .font(.system(size: 14))
                     .foregroundStyle(palette.ink)
             }
@@ -203,7 +201,7 @@ struct LedgerBudgetWidgetView: View {
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             Rectangle().fill(palette.line)
-                            Capsule()
+                            StudioPixelShape()
                                 .fill(l.isOverBudget ? palette.warn : palette.ink)
                                 .frame(width: max(4, geo.size.width * min(1.0, l.budgetRatio)))
                         }
@@ -212,7 +210,7 @@ struct LedgerBudgetWidgetView: View {
                 }
             } else {
                 Text("点击快速记一笔")
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .foregroundStyle(palette.muted)
             }
         }
@@ -226,19 +224,19 @@ struct LedgerBudgetWidgetView: View {
             HStack(spacing: 5) {
                 LedgerIconBadge(rawIcon: l?.bookIcon ?? "icon:book", name: l?.bookName ?? "账本", size: 14, style: .plain)
                 Text("\(l?.bookName ?? "记账本") · \(l?.monthLabel ?? "本月")")
-                    .font(.system(size: 12.5, weight: .bold))
+                    .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                 Spacer()
                 Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#ledger-add")) {
                     HStack(spacing: 3) {
                         Image(systemName: "plus")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
                         Text("记一笔")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
                     }
                     .foregroundStyle(palette.paper)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
-                    .background(palette.ink, in: Capsule())
+                    .background(palette.ink, in: StudioPixelShape())
                 }
             }
 
@@ -272,7 +270,7 @@ struct LedgerBudgetWidgetView: View {
                                 GeometryReader { geo in
                                     ZStack(alignment: .leading) {
                                         Rectangle().fill(palette.line)
-                                        Capsule()
+                                        StudioPixelShape()
                                             .fill(l.isOverBudget ? palette.warn : palette.ink)
                                             .frame(width: max(4, geo.size.width * min(1.0, l.budgetRatio)))
                                     }
@@ -287,21 +285,21 @@ struct LedgerBudgetWidgetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(9)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+                    .studioTile(palette.card, edge: palette.line)
                 }
 
                 // Right: Recent 3 Entries
                 Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#ledger")) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("最近流水")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
                             .foregroundStyle(palette.muted)
                         if let recents = l?.recentEntries, !recents.isEmpty {
                             ForEach(recents.prefix(3)) { row in
                                 HStack(spacing: 5) {
                                     LedgerIconBadge(rawIcon: row.icon, name: row.title, size: 17, style: .circle)
                                     Text(row.note.isEmpty ? row.title : row.note)
-                                        .font(.system(size: 11, weight: .medium))
+                                        .font(.system(size: 11, weight: .medium, design: .monospaced))
                                         .lineLimit(1)
                                     Spacer(minLength: 2)
                                     Text((row.kind == "income" ? "+" : "-") + row.amountYuan)
@@ -319,7 +317,7 @@ struct LedgerBudgetWidgetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(9)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+                    .studioTile(palette.card, edge: palette.line)
                 }
             }
         }
@@ -332,7 +330,7 @@ struct LedgerBudgetWidgetView: View {
                 Image(systemName: "yensign.circle.fill")
                     .font(.system(size: 11))
                 Text("墨序 · \(l?.monthLabel ?? "本月")支出")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
             }
             Text("¥\(l?.monthExpenseYuan ?? "0.00")")
                 .font(.system(size: 17, weight: .bold).monospacedDigit())
@@ -400,11 +398,11 @@ struct AssetsWidgetView: View {
         let l = ledger
         return VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Image(systemName: "building.columns.fill")
+                StudioGlyph(kind: "ledger", size: 14, ink: palette.ink)
                     .font(.system(size: 11))
                     .foregroundStyle(palette.accent)
                 Text("我的资产")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
                 Spacer()
             }
 
@@ -449,7 +447,7 @@ struct AssetsWidgetView: View {
                 }
             }
             .padding(8)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+            .studioTile(palette.card, edge: palette.line)
         }
     }
 
@@ -458,11 +456,11 @@ struct AssetsWidgetView: View {
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 5) {
-                    Image(systemName: "building.columns.fill")
+                    StudioGlyph(kind: "ledger", size: 14, ink: palette.ink)
                         .font(.system(size: 11))
                         .foregroundStyle(palette.accent)
                     Text("净资产概览")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
                 }
                 Text("¥\(l?.netAssetsYuan ?? "0.00")")
                     .font(.system(size: 20, weight: .bold).monospacedDigit())
@@ -491,18 +489,18 @@ struct AssetsWidgetView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(10)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+            .studioTile(palette.card, edge: palette.line)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("主要账户")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(palette.muted)
                 if let accts = l?.topAccounts, !accts.isEmpty {
                     ForEach(accts.prefix(4)) { a in
                         HStack(spacing: 5) {
                             LedgerIconBadge(rawIcon: a.icon, name: a.name, size: 17, style: .circle)
                             Text(a.name)
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 11, weight: .medium, design: .monospaced))
                                 .lineLimit(1)
                             Spacer(minLength: 2)
                             Text("¥\(a.balanceYuan)")
@@ -520,7 +518,7 @@ struct AssetsWidgetView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(10)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+            .studioTile(palette.card, edge: palette.line)
         }
     }
 }
@@ -558,7 +556,7 @@ struct CategoryRankWidgetView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text("\(l?.monthLabel ?? "本月")消费排行")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
                 Spacer()
                 Text("共 ¥\(l?.monthExpenseYuan ?? "0.00")")
                     .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
@@ -579,7 +577,7 @@ struct CategoryRankWidgetView: View {
                             HStack(spacing: 5) {
                                 LedgerIconBadge(rawIcon: item.icon, name: item.name, size: 16, style: .circle)
                                 Text(item.name)
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                     .lineLimit(1)
                                 Spacer()
                                 Text("¥\(item.amountYuan)")
@@ -594,7 +592,7 @@ struct CategoryRankWidgetView: View {
                             GeometryReader { geo in
                                 ZStack(alignment: .leading) {
                                     Rectangle().fill(palette.line)
-                                    Capsule()
+                                    StudioPixelShape()
                                         .fill(barColor)
                                         .frame(width: max(4, geo.size.width * min(1.0, item.percent)))
                                 }
@@ -641,7 +639,7 @@ struct QuickActionsWidgetView: View {
             if family == .systemMedium {
                 HStack {
                     Text("墨序快捷面板")
-                        .font(.system(size: 12.5, weight: .bold))
+                        .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                     Spacer()
                     Text("今日 ¥\(entry.summary?.ledger?.todayExpenseYuan ?? "0.00") · 今日事项 \(entry.summary?.todos.openCount ?? 0)")
                         .font(.system(size: 10.5).monospacedDigit())
@@ -674,18 +672,18 @@ struct QuickActionsWidgetView: View {
     private func actionTile(title: String, icon: String, color: Color, path: String) -> some View {
         Link(destination: InkordRoute.deepLinkURL(path: path)) {
             VStack(spacing: 5) {
-                Image(systemName: icon)
+                StudioGlyph(kind: icon.contains("calendar") || icon.contains("check") ? "today" : icon.contains("book") ? "wiki" : icon.contains("yensign") ? "ledger" : icon.contains("fork") ? "kitchen" : "ai", size: 20, ink: palette.ink)
                     .font(.system(size: family == .systemSmall ? 18 : 20, weight: .semibold))
                     .foregroundStyle(color)
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+            .studioTile(palette.card, edge: palette.line)
             .overlay(
-                RoundedRectangle(cornerRadius: 3, style: .circular)
+                StudioPixelShape()
                     .stroke(palette.line, lineWidth: 0.6)
             )
         }
@@ -748,14 +746,14 @@ struct TodayRemindersWidgetView: View {
         let lRems = laterRems
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                Image(systemName: "checklist")
+                StudioGlyph(kind: "today", size: 15, ink: palette.ink)
                     .font(.system(size: 10.5))
                 if !tRems.isEmpty {
                     Text("今日事项 · \(tRems.count) 项")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 } else {
                     Text("今日已清 · 提醒事项 \(lRems.count) 项")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 }
             }
             let shown = tRems.isEmpty ? Array(lRems.prefix(2)) : Array(tRems.prefix(2))
@@ -775,11 +773,11 @@ struct TodayRemindersWidgetView: View {
         let lRems = laterRems
         return VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Image(systemName: "checklist")
-                    .font(.system(size: 10.5, weight: .bold))
+                StudioGlyph(kind: "today", size: 15, ink: palette.ink)
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(palette.accent)
                 Text("今日事项")
-                    .font(.system(size: 11.5, weight: .bold))
+                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                 Spacer()
                 Text("\(tRems.count)")
                     .font(.system(size: 10.5, weight: .bold).monospacedDigit())
@@ -787,7 +785,7 @@ struct TodayRemindersWidgetView: View {
             }
             if tRems.isEmpty {
                 Text("今日已清 ✓")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(palette.ok)
             } else {
                 ForEach(tRems.prefix(lRems.isEmpty ? 4 : 2)) { r in
@@ -798,7 +796,7 @@ struct TodayRemindersWidgetView: View {
                 Divider().overlay(palette.line)
                 HStack {
                     Text("提醒事项")
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(palette.muted)
                     Spacer()
                     Text("\(lRems.count)")
@@ -818,10 +816,10 @@ struct TodayRemindersWidgetView: View {
         Button(intent: CompleteReminderWidgetIntent(reminderId: r.id)) {
             HStack(spacing: 4) {
                 Image(systemName: (r.repeatLabel ?? "").isEmpty ? "circle" : "repeat.circle")
-                    .font(.system(size: 9.5, weight: .semibold))
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(r.isOverdue == true ? palette.warn : palette.accent)
                 Text(r.title)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
                 Spacer(minLength: 2)
@@ -851,24 +849,24 @@ struct TodayRemindersWidgetView: View {
                         Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#reminders")) {
                             HStack {
                                 Text("今日事项")
-                                    .font(.system(size: 11.5, weight: .bold))
+                                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                                 Spacer()
                                 Text("\(tRems.count)")
                                     .font(.system(size: 10, weight: .bold).monospacedDigit())
                                     .foregroundStyle(palette.accent)
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 1)
-                                    .background(palette.accent.opacity(0.14), in: Capsule())
+                                    .background(palette.accent.opacity(0.14), in: StudioPixelShape())
                             }
                         }
                         if tRems.isEmpty {
                             Spacer()
                             HStack(spacing: 4) {
-                                Image(systemName: "checkmark.circle.fill")
+                                StudioGlyph(kind: "check", size: 14, ink: palette.ink)
                                     .font(.system(size: 12))
                                     .foregroundStyle(palette.ok)
                                 Text("今日已清")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(palette.ok)
                             }
                             Spacer()
@@ -881,8 +879,8 @@ struct TodayRemindersWidgetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(9)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
-                    .overlay(RoundedRectangle(cornerRadius: 3, style: .circular).stroke(palette.line, lineWidth: 0.6))
+                    .studioTile(palette.card, edge: palette.line)
+                    .overlay(StudioPixelShape().stroke(palette.line, lineWidth: 0.6))
 
                     // Right: 提醒事项
                     VStack(alignment: .leading, spacing: 5) {
@@ -890,7 +888,7 @@ struct TodayRemindersWidgetView: View {
                             Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#reminders")) {
                                 HStack(spacing: 4) {
                                     Text("提醒事项")
-                                        .font(.system(size: 11.5, weight: .bold))
+                                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                                         .foregroundStyle(palette.muted)
                                     Text("\(lRems.count)")
                                         .font(.system(size: 10, weight: .semibold).monospacedDigit())
@@ -899,7 +897,7 @@ struct TodayRemindersWidgetView: View {
                             }
                             Spacer()
                             Link(destination: InkordRoute.deepLinkURL(path: "/wiki/today#reminder-add")) {
-                                Image(systemName: "plus.circle.fill")
+                                StudioGlyph(kind: "plus", size: 14, ink: palette.ink)
                                     .font(.system(size: 13))
                                     .foregroundStyle(palette.accent)
                             }
@@ -919,8 +917,8 @@ struct TodayRemindersWidgetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(9)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
-                    .overlay(RoundedRectangle(cornerRadius: 3, style: .circular).stroke(palette.line, lineWidth: 0.6))
+                    .studioTile(palette.card, edge: palette.line)
+                    .overlay(StudioPixelShape().stroke(palette.line, lineWidth: 0.6))
                 }
             } else {
                 // Large: Two distinct elevated cards (Top: 今日事项, Bottom: 提醒事项)
@@ -929,40 +927,40 @@ struct TodayRemindersWidgetView: View {
                         HStack {
                             Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#reminders")) {
                                 HStack(spacing: 5) {
-                                    Image(systemName: "checklist")
-                                        .font(.system(size: 11.5, weight: .bold))
+                                    StudioGlyph(kind: "today", size: 15, ink: palette.ink)
+                                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                                         .foregroundStyle(palette.accent)
                                     Text("今日事项")
-                                        .font(.system(size: 12.5, weight: .bold))
+                                        .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                                     Text("\(tRems.count)")
                                         .font(.system(size: 10, weight: .bold).monospacedDigit())
                                         .foregroundStyle(palette.accent)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 1)
-                                        .background(palette.accent.opacity(0.14), in: Capsule())
+                                        .background(palette.accent.opacity(0.14), in: StudioPixelShape())
                                 }
                             }
                             Spacer()
                             Link(destination: InkordRoute.deepLinkURL(path: "/wiki/today#reminder-add")) {
                                 HStack(spacing: 2) {
                                     Image(systemName: "plus")
-                                        .font(.system(size: 9.5, weight: .bold))
+                                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                     Text("新增")
-                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                                 }
                                 .foregroundStyle(palette.paper)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3)
-                                .background(palette.accent, in: Capsule())
+                                .background(palette.accent, in: StudioPixelShape())
                             }
                         }
                         if tRems.isEmpty {
                             HStack(spacing: 5) {
-                                Image(systemName: "checkmark.circle.fill")
+                                StudioGlyph(kind: "check", size: 14, ink: palette.ink)
                                     .font(.system(size: 12))
                                     .foregroundStyle(palette.ok)
                                 Text("今日事项已全部清空")
-                                    .font(.system(size: 11.5, weight: .medium))
+                                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                                     .foregroundStyle(palette.ok)
                             }
                             .padding(.vertical, 6)
@@ -975,14 +973,14 @@ struct TodayRemindersWidgetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(10)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(palette.line, lineWidth: 0.6))
+                    .studioTile(palette.card, edge: palette.line)
+                    .overlay(StudioPixelShape().stroke(palette.line, lineWidth: 0.6))
 
                     VStack(alignment: .leading, spacing: 5) {
                         Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#reminders")) {
                             HStack {
                                 Text("提醒事项")
-                                    .font(.system(size: 12, weight: .bold))
+                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
                                     .foregroundStyle(palette.muted)
                                 Spacer()
                                 Text("\(lRems.count) 项")
@@ -1004,8 +1002,8 @@ struct TodayRemindersWidgetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(10)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(palette.line, lineWidth: 0.6))
+                    .studioTile(palette.card, edge: palette.line)
+                    .overlay(StudioPixelShape().stroke(palette.line, lineWidth: 0.6))
                 }
             }
         }
@@ -1015,16 +1013,16 @@ struct TodayRemindersWidgetView: View {
         Button(intent: CompleteReminderWidgetIntent(reminderId: r.id)) {
             HStack(spacing: 6) {
                 Image(systemName: (r.repeatLabel ?? "").isEmpty ? "circle" : "repeat.circle")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(r.isOverdue == true ? palette.warn : palette.accent)
                 Text(r.title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let rep = r.repeatLabel, !rep.isEmpty {
                     Text("↻\(rep)")
-                        .font(.system(size: 9.5, weight: .semibold))
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(palette.accent)
                 }
                 let when = [showDate ? r.dueDate : "", r.dueTime ?? ""].filter { !$0.isEmpty }.joined(separator: " ")
@@ -1131,7 +1129,7 @@ struct CalendarRemindersWidgetView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 1), count: 7), spacing: gridVSpacing) {
                         ForEach(Array(headers.enumerated()), id: \.offset) { idx, h in
                             Text(h)
-                                .font(.system(size: 8, weight: .semibold))
+                                .font(.system(size: 8, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(idx >= 5 ? palette.muted.opacity(0.65) : palette.muted)
                         }
                         ForEach(Array(info.cells.enumerated()), id: \.offset) { _, d in
@@ -1167,7 +1165,7 @@ struct CalendarRemindersWidgetView: View {
                                                 .font(.system(size: family == .systemLarge ? 6.5 : 5.5, weight: .heavy))
                                                 .foregroundStyle(Color.white)
                                                 .padding(.horizontal, 1.8)
-                                                .background(badgeTint, in: Capsule())
+                                                .background(badgeTint, in: StudioPixelShape())
                                                 .offset(x: 3, y: -2)
                                         }
                                     }
@@ -1184,8 +1182,8 @@ struct CalendarRemindersWidgetView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(8)
-                .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
-                .overlay(RoundedRectangle(cornerRadius: 3, style: .circular).stroke(palette.line, lineWidth: 0.6))
+                .studioTile(palette.card, edge: palette.line)
+                .overlay(StudioPixelShape().stroke(palette.line, lineWidth: 0.6))
             }
 
             // Right: Reminders List (Split: 今日事项 vs 提醒事项)
@@ -1194,7 +1192,7 @@ struct CalendarRemindersWidgetView: View {
                     Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#reminders")) {
                         HStack(spacing: 4) {
                             Text("今日事项")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
                             Text("\(todayRems.count)")
                                 .font(.system(size: 9.5, weight: .bold).monospacedDigit())
                                 .foregroundStyle(palette.accent)
@@ -1202,14 +1200,14 @@ struct CalendarRemindersWidgetView: View {
                     }
                     Spacer()
                     Link(destination: InkordRoute.deepLinkURL(path: "/wiki/today#reminder-add")) {
-                        Image(systemName: "plus.circle.fill")
+                        StudioGlyph(kind: "plus", size: 14, ink: palette.ink)
                             .font(.system(size: 12))
                             .foregroundStyle(palette.accent)
                     }
                 }
                 if todayRems.isEmpty {
                     Text("今日已清 ✓")
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .foregroundStyle(palette.ok)
                 } else {
                     ForEach(todayRems.prefix(todayLimit)) { r in
@@ -1222,7 +1220,7 @@ struct CalendarRemindersWidgetView: View {
                     Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#reminders")) {
                         HStack {
                             Text("提醒事项")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
                                 .foregroundStyle(palette.muted)
                             Spacer()
                             Text("\(laterRems.count)")
@@ -1238,8 +1236,8 @@ struct CalendarRemindersWidgetView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(8)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
-            .overlay(RoundedRectangle(cornerRadius: 3, style: .circular).stroke(palette.line, lineWidth: 0.6))
+            .studioTile(palette.card, edge: palette.line)
+            .overlay(StudioPixelShape().stroke(palette.line, lineWidth: 0.6))
         }
         .foregroundStyle(palette.ink)
         .containerBackground(for: .widget) {
@@ -1251,10 +1249,10 @@ struct CalendarRemindersWidgetView: View {
         Button(intent: CompleteReminderWidgetIntent(reminderId: r.id)) {
             HStack(spacing: 4) {
                 Image(systemName: (r.repeatLabel ?? "").isEmpty ? "circle" : "repeat.circle")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
                     .foregroundStyle(r.isOverdue == true ? palette.warn : palette.accent)
                 Text(r.title)
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
                 Spacer(minLength: 2)
@@ -1300,16 +1298,16 @@ struct WikiNotesWidgetView: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
                 HStack(spacing: 4) {
-                    Image(systemName: "book.closed.fill")
+                    StudioGlyph(kind: "wiki", size: 15, ink: palette.ink)
                         .font(.system(size: 11))
                         .foregroundStyle(.brown)
                     Text("知识库便签")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
                 }
                 Spacer()
                 Link(destination: InkordRoute.deepLinkURL(path: "/wiki#new")) {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 12, weight: .semibold))
+                    StudioGlyph(kind: "plus", size: 14, ink: palette.ink)
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
                         .foregroundStyle(palette.ink)
                 }
             }
@@ -1319,12 +1317,12 @@ struct WikiNotesWidgetView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 3) {
                             if first.pinned {
-                                Image(systemName: "pin.fill")
+                                StudioGlyph(kind: "pin", size: 12, ink: palette.ink)
                                     .font(.system(size: 9))
                                     .foregroundStyle(.orange)
                             }
                             Text(first.title)
-                                .font(.system(size: 12.5, weight: .bold))
+                                .font(.system(size: 12.5, weight: .bold, design: .monospaced))
                                 .lineLimit(2)
                         }
                         Text(first.snippet.isEmpty ? "（无正文摘录）" : first.snippet)
@@ -1338,7 +1336,7 @@ struct WikiNotesWidgetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(9)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .studioTile(palette.card, edge: palette.line)
                 } else {
                     VStack(spacing: 6) {
                         ForEach(notes.prefix(3)) { n in
@@ -1348,7 +1346,7 @@ struct WikiNotesWidgetView: View {
                                     .foregroundStyle(n.pinned ? .orange : palette.muted)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(n.title)
-                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                                         .lineLimit(1)
                                     Text(n.snippet.isEmpty ? n.folder : n.snippet)
                                         .font(.system(size: 10))
@@ -1362,7 +1360,7 @@ struct WikiNotesWidgetView: View {
                             }
                             .padding(.horizontal, 9)
                             .padding(.vertical, 6)
-                            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+                            .studioTile(palette.card, edge: palette.line)
                         }
                     }
                 }
@@ -1427,10 +1425,10 @@ struct InkordWidgetEntryView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 5) {
                 Text("墨序")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
                 if let s = entry.summary {
                     Text(s.shortDate)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .foregroundStyle(palette.muted)
                 }
                 Spacer(minLength: 2)
@@ -1453,7 +1451,7 @@ struct InkordWidgetEntryView: View {
                                         .foregroundStyle(palette.muted)
                                 }
                                 Text(item.title)
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.system(size: 12, weight: .medium, design: .monospaced))
                                     .lineLimit(1)
                             }
                         }
@@ -1495,7 +1493,7 @@ struct InkordWidgetEntryView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text("今日事项")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(palette.muted)
                                 Spacer()
                                 Text("\(s.todos.openCount) 未完")
@@ -1514,7 +1512,7 @@ struct InkordWidgetEntryView: View {
                                             .font(.system(size: 7))
                                             .foregroundStyle(palette.muted)
                                         Text(item.title)
-                                            .font(.system(size: 11.5, weight: .medium))
+                                            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                                             .lineLimit(1)
                                     }
                                 }
@@ -1522,13 +1520,13 @@ struct InkordWidgetEntryView: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .padding(8)
-                        .background(palette.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .studioTile(palette.card, edge: palette.line)
                     }
 
                     Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#ledger")) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("财务快览")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(palette.muted)
                             Text("¥\(s.ledger?.monthExpenseYuan ?? s.personal?.monthExpenseYuan ?? "0.00")")
                                 .font(.system(size: 16, weight: .bold).monospacedDigit())
@@ -1545,7 +1543,7 @@ struct InkordWidgetEntryView: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .padding(8)
-                        .background(palette.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .studioTile(palette.card, edge: palette.line)
                     }
                 }
             } else {
@@ -1566,10 +1564,10 @@ struct InkordWidgetEntryView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
                             Image(systemName: "yensign.circle")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(palette.muted)
                             Text("财务与提醒概览")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
                             Spacer()
                             Text("本地实时")
                                 .font(.system(size: 10.5))
@@ -1597,7 +1595,7 @@ struct InkordWidgetEntryView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+                    .studioTile(palette.card, edge: palette.line)
                 }
 
                 // Card 2: Interactive Today's Reminders
@@ -1607,7 +1605,7 @@ struct InkordWidgetEntryView: View {
                     HStack {
                         Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#reminders")) {
                             Text("今日事项")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
                         }
                         Spacer()
                         Text("今日 \(s.todos.openCount) · 提醒 \(laterCount)")
@@ -1623,10 +1621,10 @@ struct InkordWidgetEntryView: View {
                             Button(intent: CompleteReminderWidgetIntent(reminderId: r.id)) {
                                 HStack(spacing: 6) {
                                     Image(systemName: (r.repeatLabel ?? "").isEmpty ? "circle" : "repeat.circle")
-                                        .font(.system(size: 11, weight: .semibold))
+                                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                         .foregroundStyle(r.isOverdue == true ? palette.warn : palette.accent)
                                     Text(r.title)
-                                        .font(.system(size: 12, weight: .medium))
+                                        .font(.system(size: 12, weight: .medium, design: .monospaced))
                                         .foregroundStyle(palette.ink)
                                         .lineLimit(1)
                                     Spacer(minLength: 4)
@@ -1655,7 +1653,7 @@ struct InkordWidgetEntryView: View {
                                         .foregroundStyle(palette.muted)
                                 }
                                 Text(item.title)
-                                    .font(.system(size: 12.5, weight: .medium))
+                                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
                                     .lineLimit(1)
                                 Spacer(minLength: 0)
                             }
@@ -1664,20 +1662,20 @@ struct InkordWidgetEntryView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-                .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+                .studioTile(palette.card, edge: palette.line)
 
                 // Card 3: Kitchen or Recent Ledger Entries
                 if !s.kitchen.meals.isEmpty {
                     Link(destination: InkordRoute.deepLinkURL(path: "/menu")) {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
-                                Text("今日小厨房餐单").font(.system(size: 12, weight: .semibold))
+                                Text("今日小厨房餐单").font(.system(size: 12, weight: .semibold, design: .monospaced))
                                 Spacer()
                                 Text("\(s.kitchen.meals.count) 餐").font(.system(size: 10.5)).foregroundStyle(palette.muted)
                             }
                             ForEach(Array(s.kitchen.meals.prefix(2).enumerated()), id: \.offset) { _, meal in
                                 HStack(spacing: 6) {
-                                    Text(meal.meal).font(.system(size: 11.5, weight: .semibold))
+                                    Text(meal.meal).font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                                     Text(mealLineText(meal)).font(.system(size: 11.5)).foregroundStyle(palette.muted).lineLimit(1)
                                     Spacer(minLength: 0)
                                 }
@@ -1685,13 +1683,13 @@ struct InkordWidgetEntryView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
-                        .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+                        .studioTile(palette.card, edge: palette.line)
                     }
                 } else if let recents = s.ledger?.recentEntries, !recents.isEmpty {
                     Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#ledger")) {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
-                                Text("最近账单").font(.system(size: 12, weight: .semibold))
+                                Text("最近账单").font(.system(size: 12, weight: .semibold, design: .monospaced))
                                 Spacer()
                                 Text("今日 ¥\(s.ledger?.todayExpenseYuan ?? "0.00")").font(.system(size: 10.5).monospacedDigit()).foregroundStyle(palette.muted)
                             }
@@ -1709,7 +1707,7 @@ struct InkordWidgetEntryView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
-                        .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+                        .studioTile(palette.card, edge: palette.line)
                     }
                 }
             } else {
@@ -1724,10 +1722,10 @@ struct InkordWidgetEntryView: View {
     private func headerRow(showMetrics: Bool) -> some View {
         HStack(spacing: 6) {
             Text("墨序")
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: 14, weight: .bold, design: .monospaced))
             if let s = entry.summary {
                 Text("\(s.shortDate) \(s.weekday)")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundStyle(palette.muted)
             }
             Spacer(minLength: 4)
@@ -1758,9 +1756,9 @@ struct InkordWidgetEntryView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, compact ? 6 : 8)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .studioTile(palette.card, edge: palette.line)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        StudioPixelShape()
                             .stroke(palette.line, lineWidth: 0.75)
                     )
                 }
@@ -1771,14 +1769,14 @@ struct InkordWidgetEntryView: View {
     private var emptyPromptCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("墨序本地摘要")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
             Text("点击打开墨序 App，小组件会自动展示今日事项、本月账单与净资产。")
                 .font(.system(size: 11.5))
                 .foregroundStyle(palette.muted)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(10)
-        .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+        .studioTile(palette.card, edge: palette.line)
     }
 
     private func mealLineText(_ meal: InkordSummary.MealEntry) -> String {

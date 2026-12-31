@@ -145,15 +145,10 @@ struct LedgerNativeView: View {
         ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
                 // Clean 3-tab switcher (账单 | 统计 | 资产) — no nested outer tabs!
-                Picker("记账视图", selection: $subTab) {
-                    ForEach(LedgerSubTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
+                StudioSegmented(selection: $subTab, choices: LedgerSubTab.allCases.map { ($0, $0.rawValue) })
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(Color(.systemGroupedBackground))
+                .background(StudioBrickPaper())
 
                 ScrollView {
                     VStack(spacing: 12) {
@@ -171,7 +166,7 @@ struct LedgerNativeView: View {
                     .padding(.top, 4)
                     .padding(.bottom, 86)
                 }
-                .background(Color(.systemGroupedBackground))
+                .background(StudioBrickPaper())
             }
 
             // Floating Action Button (+ 记一笔) on Details & Assets views
@@ -187,10 +182,10 @@ struct LedgerNativeView: View {
                         Text("记一笔")
                             .font(.subheadline.weight(.bold))
                     }
-                    .foregroundStyle(Color(.systemBackground))
+                    .foregroundStyle(Color.studioFloor)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 13)
-                    .background(Color.primary, in: Capsule())
+                    .background(Color.primary, in: StudioPixelShape())
                     .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
                 }
                 .padding(.trailing, 18)
@@ -198,6 +193,8 @@ struct LedgerNativeView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
@@ -344,7 +341,7 @@ struct LedgerNativeView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Color.primary.opacity(0.06), in: Capsule())
+            .background(Color.primary.opacity(0.06), in: StudioPixelShape())
         }
     }
 
@@ -435,8 +432,8 @@ struct LedgerNativeView: View {
                     if budget > 0 {
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Color.primary.opacity(0.08))
-                                Capsule()
+                                StudioPixelShape().fill(Color.primary.opacity(0.08))
+                                StudioPixelShape()
                                     .fill(monthBudgetExpenseCents > budget ? Color.red : Color.primary)
                                     .frame(width: max(4, geo.size.width * ratio))
                             }
@@ -449,7 +446,7 @@ struct LedgerNativeView: View {
             .buttonStyle(.plain)
         }
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .studioTile()
     }
 
     private func statCell(title: String, value: String) -> some View {
@@ -509,7 +506,7 @@ struct LedgerNativeView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 11))
+                .studioTile()
 
                 Menu {
                     ForEach(LedgerListFilter.allCases) { f in
@@ -529,12 +526,12 @@ struct LedgerNativeView: View {
                         Text(listFilter.rawValue)
                             .font(.caption.weight(.semibold))
                     }
-                    .foregroundStyle(listFilter == .all ? Color.primary : Color(.systemBackground))
+                    .foregroundStyle(listFilter == .all ? Color.primary : Color.studioFloor)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
                     .background(
-                        listFilter == .all ? Color(.secondarySystemGroupedBackground) : Color.primary,
-                        in: RoundedRectangle(cornerRadius: 11)
+                        listFilter == .all ? Color.studioPanel : Color.primary,
+                        in: StudioPixelShape()
                     )
                 }
             }
@@ -559,13 +556,13 @@ struct LedgerNativeView: View {
                             engine.openGlobalSettings(.ledgerImportExport)
                         }
                         .font(.subheadline.weight(.semibold))
-                        .buttonStyle(.bordered)
+                        .buttonStyle(StudioOutlineButtonStyle())
                         .tint(.primary)
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 34)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studioTile()
             } else {
                 ForEach(sortedDays, id: \.self) { day in
                     let rows = grouped[day] ?? []
@@ -627,7 +624,7 @@ struct LedgerNativeView: View {
                                                         .foregroundStyle(.secondary)
                                                         .padding(.horizontal, 5)
                                                         .padding(.vertical, 1)
-                                                        .background(Color.primary.opacity(0.06), in: Capsule())
+                                                        .background(Color.primary.opacity(0.06), in: StudioPixelShape())
                                                 }
                                             }
                                         }
@@ -662,7 +659,7 @@ struct LedgerNativeView: View {
                             }
                         }
                     }
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .studioTile()
                 }
             }
         }
@@ -701,7 +698,7 @@ struct LedgerNativeView: View {
                                         .frame(maxWidth: .infinity, minHeight: 62)
                                         .background(
                                             isSel ? Color.primary.opacity(0.08) : Color.clear,
-                                            in: RoundedRectangle(cornerRadius: 12)
+                                            in: StudioPixelShape()
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -735,10 +732,10 @@ struct LedgerNativeView: View {
                                     } label: {
                                         Text("\(parentName)（不选子类）")
                                             .font(.caption2.weight(draftSubcategoryId.isEmpty ? .bold : .medium))
-                                            .foregroundStyle(draftSubcategoryId.isEmpty ? Color(.systemBackground) : Color.primary)
+                                            .foregroundStyle(draftSubcategoryId.isEmpty ? Color.studioFloor : Color.primary)
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 6)
-                                            .background(draftSubcategoryId.isEmpty ? Color.primary : Color.primary.opacity(0.07), in: Capsule())
+                                            .background(draftSubcategoryId.isEmpty ? Color.primary : Color.primary.opacity(0.07), in: StudioPixelShape())
                                     }
                                     .buttonStyle(.plain)
 
@@ -753,10 +750,10 @@ struct LedgerNativeView: View {
                                                 Text(sub.name)
                                                     .font(.caption2.weight(sel ? .bold : .medium))
                                             }
-                                            .foregroundStyle(sel ? Color(.systemBackground) : Color.primary)
+                                            .foregroundStyle(sel ? Color.studioFloor : Color.primary)
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 6)
-                                            .background(sel ? Color.primary : Color.primary.opacity(0.07), in: Capsule())
+                                            .background(sel ? Color.primary : Color.primary.opacity(0.07), in: StudioPixelShape())
                                         }
                                         .buttonStyle(.plain)
                                     }
@@ -772,7 +769,7 @@ struct LedgerNativeView: View {
                                             .foregroundStyle(.secondary)
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 6)
-                                            .background(Color.primary.opacity(0.05), in: Capsule())
+                                            .background(Color.primary.opacity(0.05), in: StudioPixelShape())
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -802,7 +799,7 @@ struct LedgerNativeView: View {
                                     }
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 8)
-                                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                                    .background(Color.primary.opacity(0.06), in: StudioPixelShape())
                                 }
                                 .tint(.primary)
 
@@ -826,7 +823,7 @@ struct LedgerNativeView: View {
                                     }
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
-                                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                                    .background(Color.primary.opacity(0.06), in: StudioPixelShape())
                                 }
                                 .tint(.primary)
 
@@ -866,7 +863,7 @@ struct LedgerNativeView: View {
                                         }
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 8)
-                                        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                                        .background(Color.primary.opacity(0.06), in: StudioPixelShape())
                                     }
                                     .tint(.primary)
                                 }
@@ -877,7 +874,7 @@ struct LedgerNativeView: View {
                                     .font(.subheadline)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 8)
-                                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                                    .background(Color.primary.opacity(0.05), in: StudioPixelShape())
 
                                 DatePicker("", selection: $draftDate, displayedComponents: [.date, .hourAndMinute])
                                     .labelsHidden()
@@ -891,7 +888,7 @@ struct LedgerNativeView: View {
                                             .font(.caption)
                                             .padding(.horizontal, 10)
                                             .padding(.vertical, 8)
-                                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                                            .background(Color.primary.opacity(0.05), in: StudioPixelShape())
                                         if draftKind == "expense" {
                                             HStack(spacing: 4) {
                                                 Text("优惠").font(.caption).foregroundStyle(.secondary)
@@ -902,7 +899,7 @@ struct LedgerNativeView: View {
                                                     .frame(width: 60)
                                                     .padding(.horizontal, 8)
                                                     .padding(.vertical, 7)
-                                                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                                                    .background(Color.primary.opacity(0.05), in: StudioPixelShape())
                                             }
                                         }
                                     }
@@ -921,7 +918,7 @@ struct LedgerNativeView: View {
                                                     .foregroundStyle(.secondary)
                                                     .padding(.horizontal, 8)
                                                     .padding(.vertical, 4)
-                                                    .background(Color.primary.opacity(0.06), in: Capsule())
+                                                    .background(Color.primary.opacity(0.06), in: StudioPixelShape())
                                                     .buttonStyle(.plain)
                                                 }
                                             }
@@ -951,7 +948,7 @@ struct LedgerNativeView: View {
                                 }
                             }
                             .font(.caption.weight(.semibold))
-                            .buttonStyle(.bordered)
+                            .buttonStyle(StudioOutlineButtonStyle())
                         }
                     }
                     .padding(.horizontal, 14)
@@ -973,7 +970,7 @@ struct LedgerNativeView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 11))
+                    .background(Color.primary.opacity(0.06), in: StudioPixelShape())
 
                     let keys: [[(String, String)]] = [
                         [("7", "7"), ("8", "8"), ("9", "9"), ("back", "⌫")],
@@ -993,10 +990,10 @@ struct LedgerNativeView: View {
                                         Text(label)
                                             .font(.system(size: isSave ? 16 : 19, weight: .semibold))
                                             .frame(maxWidth: .infinity, minHeight: 45)
-                                            .foregroundStyle(isSave ? Color(.systemBackground) : Color.primary)
+                                            .foregroundStyle(isSave ? Color.studioFloor : Color.primary)
                                             .background(
                                                 isSave ? Color.primary : Color.primary.opacity(0.07),
-                                                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                                in: StudioPixelShape()
                                             )
                                     }
                                     .buttonStyle(.plain)
@@ -1008,21 +1005,18 @@ struct LedgerNativeView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 10)
                 .padding(.bottom, 12)
-                .background(Color(.secondarySystemGroupedBackground))
+                .background(Color.studioPanel)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(StudioBrickPaper())
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("关闭") { showComposerSheet = false }
                 }
                 ToolbarItem(placement: .principal) {
-                    Picker("类型", selection: $draftKind) {
-                        Text("支出").tag("expense")
-                        Text("收入").tag("income")
-                        Text("转账").tag("transfer")
-                    }
-                    .pickerStyle(.segmented)
+                    StudioSegmented(selection: $draftKind, choices: [("expense", "支出"), ("income", "收入"), ("transfer", "转账")])
                     .frame(width: 190)
                     .onChange(of: draftKind) { _, _ in
                         draftSubcategoryId = ""
@@ -1050,8 +1044,12 @@ struct LedgerNativeView: View {
                             LedgerIconPickerGrid(selectedIconKey: $newCatIcon)
                         }
                     }
+                    .scrollContentBackground(.hidden)
+                    .background(StudioBrickPaper())
                     .navigationTitle(addCatParentId == nil ? "新增一级分类" : "新增子分类")
                     .navigationBarTitleDisplayMode(.inline)
+                    .toolbarBackground(Color.studioPanel, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("取消") { showAddCatSheet = false }
@@ -1169,12 +1167,7 @@ struct LedgerNativeView: View {
             // Compact Period + Date Stepper Card
             VStack(spacing: 10) {
                 HStack(spacing: 8) {
-                    Picker("统计周期", selection: $statsPeriod) {
-                        ForEach(LedgerStatsPeriod.allCases) { p in
-                            Text(p.rawValue).tag(p)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    StudioSegmented(selection: $statsPeriod, choices: LedgerStatsPeriod.allCases.map { ($0, $0.rawValue) })
 
                     if statsPeriod != .all {
                         HStack(spacing: 4) {
@@ -1205,12 +1198,7 @@ struct LedgerNativeView: View {
                     }
                 }
 
-                Picker("指标", selection: $statKind) {
-                    Text("支出分析").tag("expense")
-                    Text("收入分析").tag("income")
-                    Text("结余趋势").tag("balance")
-                }
-                .pickerStyle(.segmented)
+                StudioSegmented(selection: $statKind, choices: [("expense", "支出分析"), ("income", "收入分析"), ("balance", "结余趋势")])
 
                 if distinctAuthors.count > 1 {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -1220,8 +1208,8 @@ struct LedgerNativeView: View {
                                 .font(.caption2.weight(.semibold))
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
-                                .foregroundStyle(allSel ? Color(.systemBackground) : Color.primary)
-                                .background(allSel ? Color.primary : Color.primary.opacity(0.07), in: Capsule())
+                                .foregroundStyle(allSel ? Color.studioFloor : Color.primary)
+                                .background(allSel ? Color.primary : Color.primary.opacity(0.07), in: StudioPixelShape())
                                 .buttonStyle(.plain)
 
                             ForEach(distinctAuthors, id: \.self) { author in
@@ -1230,8 +1218,8 @@ struct LedgerNativeView: View {
                                     .font(.caption2.weight(.semibold))
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)
-                                    .foregroundStyle(sel ? Color(.systemBackground) : Color.primary)
-                                    .background(sel ? Color.primary : Color.primary.opacity(0.07), in: Capsule())
+                                    .foregroundStyle(sel ? Color.studioFloor : Color.primary)
+                                    .background(sel ? Color.primary : Color.primary.opacity(0.07), in: StudioPixelShape())
                                     .buttonStyle(.plain)
                             }
                         }
@@ -1239,7 +1227,7 @@ struct LedgerNativeView: View {
                 }
             }
             .padding(12)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            .studioTile()
 
             // KPI Summary Card
             VStack(spacing: 10) {
@@ -1268,7 +1256,7 @@ struct LedgerNativeView: View {
                 }
             }
             .padding(14)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            .studioTile()
 
             // Trend Bar Chart
             VStack(alignment: .leading, spacing: 10) {
@@ -1301,7 +1289,7 @@ struct LedgerNativeView: View {
                 }
             }
             .padding(14)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            .studioTile()
 
             // Category Donut Chart + Drilldown
             if statKind != "balance" {
@@ -1363,8 +1351,8 @@ struct LedgerNativeView: View {
                                     }
                                     GeometryReader { g in
                                         ZStack(alignment: .leading) {
-                                            Capsule().fill(Color.primary.opacity(0.08))
-                                            Capsule().fill(item.color).frame(width: max(4, g.size.width * pct))
+                                            StudioPixelShape().fill(Color.primary.opacity(0.08))
+                                            StudioPixelShape().fill(item.color).frame(width: max(4, g.size.width * pct))
                                         }
                                     }
                                     .frame(height: 6)
@@ -1375,7 +1363,7 @@ struct LedgerNativeView: View {
                     }
                 }
                 .padding(14)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studioTile()
             }
 
             if !rankedTags.isEmpty && statKind != "balance" {
@@ -1393,7 +1381,7 @@ struct LedgerNativeView: View {
                     }
                 }
                 .padding(14)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studioTile()
             }
 
             if !top5.isEmpty && statKind != "balance" {
@@ -1426,7 +1414,7 @@ struct LedgerNativeView: View {
                     }
                 }
                 .padding(14)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studioTile()
             }
         }
     }
@@ -1520,6 +1508,8 @@ struct LedgerNativeView: View {
             }
             .navigationTitle("\(categoryName) · 统计明细")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.studioPanel, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("关闭") { drilldownCategoryName = nil }
@@ -1573,7 +1563,7 @@ struct LedgerNativeView: View {
                 }
             }
             .padding(14)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            .studioTile()
 
             if !assetAccts.isEmpty {
                 accountGroupCard(title: "资金账户", totalCents: pos, accounts: assetAccts)
@@ -1625,7 +1615,7 @@ struct LedgerNativeView: View {
                                         .foregroundStyle(.secondary)
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
-                                        .background(Color.primary.opacity(0.08), in: Capsule())
+                                        .background(Color.primary.opacity(0.08), in: StudioPixelShape())
                                 }
                             }
                             Text(acct.kind == "credit" ? "信用账户 · 点击校准" : "资金账户 · 点击校准")
@@ -1646,7 +1636,7 @@ struct LedgerNativeView: View {
                 }
             }
         }
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .studioTile()
     }
 
     // MARK: - Account Editor Sheet
@@ -1668,6 +1658,8 @@ struct LedgerNativeView: View {
                     LedgerIconPickerGrid(selectedIconKey: $acctIcon)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(StudioBrickPaper())
             .navigationTitle(editingAccount == nil ? "新增账户" : "校准账户余额")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1926,7 +1918,7 @@ struct BooksManagerView: View {
                             bookIconInput = "icon:book"
                             bookBudgetInput = "0"
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(StudioOutlineButtonStyle())
                         .tint(.primary)
                     }
                     Spacer()
@@ -1944,8 +1936,12 @@ struct BooksManagerView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(StudioBrickPaper())
         .navigationTitle("多账本管理")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
     }
 }
 
@@ -1974,7 +1970,7 @@ struct CategoryManagerView: View {
             .pickerStyle(.segmented)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(Color(.systemGroupedBackground))
+            .background(StudioBrickPaper())
 
             ScrollView {
                 VStack(spacing: 12) {
@@ -2061,19 +2057,21 @@ struct CategoryManagerView: View {
                                 .buttonStyle(.plain)
                             }
                             .padding(10)
-                            .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
+                            .background(Color.primary.opacity(0.035), in: StudioPixelShape())
                         }
                         .padding(14)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                        .studioTile()
                     }
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 28)
             }
-            .background(Color(.systemGroupedBackground))
+            .background(StudioBrickPaper())
         }
         .navigationTitle("分类与子分类")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.studioPanel, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -2100,12 +2098,16 @@ struct CategoryManagerView: View {
                         LedgerIconPickerGrid(selectedIconKey: $iconInput)
                     }
                 }
+                .scrollContentBackground(.hidden)
+                .background(StudioBrickPaper())
                 .navigationTitle(
                     editingCategory != nil
                         ? "编辑分类"
                         : (parentIdForNew == nil ? "新增\(selectedKind == "income" ? "收入" : "支出")一级分类" : "新增子分类")
                 )
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Color.studioPanel, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("取消") { showEditor = false }

@@ -52,15 +52,40 @@ internal object InkWidgetStyle {
         return InkWidgetPalette(
             isDark = isDark,
             bgColor = (if (isDark) theme.darkBgHex else theme.lightBgHex).toInt(),
-            cardColor = (if (isDark) theme.darkSurfaceHex else 0xFFFFFFFFL).toInt(),
-            pillColor = (if (isDark) 0xFF232732L else 0xFFE8EAEDL).toInt(),
-            primaryText = (if (isDark) 0xFFF5F6F8L else 0xFF111318L).toInt(),
-            mutedText = (if (isDark) 0xFF9BA4B5L else 0xFF6B7280L).toInt(),
+            cardColor = (if (isDark) theme.darkSurfaceHex else 0xFFFFF5DFL).toInt(),
+            pillColor = (if (isDark) 0xFF403126L else 0xFFE8D3B2L).toInt(),
+            primaryText = (if (isDark) 0xFFF8EAD4L else 0xFF2B2016L).toInt(),
+            mutedText = (if (isDark) 0xFFC7AE92L else 0xFF6B513AL).toInt(),
             accentColor = (if (isDark) theme.darkPrimaryHex else theme.lightPrimaryHex).toInt(),
             onAccentColor = (if (isDark) 0xFF0A0D0CL else 0xFFFFFFFFL).toInt(),
             okColor = (if (isDark) 0xFF56C988L else 0xFF1E8750L).toInt(),
             warnColor = (if (isDark) 0xFFEF6C5BL else 0xFFC6362BL).toInt()
         )
+    }
+
+    fun pixelBackdrop(views: RemoteViews, p: InkWidgetPalette) {
+        val b = android.graphics.Bitmap.createBitmap(384, 224, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(b)
+        val paint = android.graphics.Paint().apply { isAntiAlias = false }
+        canvas.drawColor(p.bgColor)
+        val edge = if (p.isDark) 0xFF806044.toInt() else 0xFFB38A5B.toInt()
+        paint.color = edge
+        paint.alpha = 50
+        for (y in 0 until 224 step 24) {
+            canvas.drawRect(0f,y.toFloat(),384f,y+1f,paint)
+            for (x in (if(y / 24 % 2 == 0) 0 else -32) until 384 step 64) {
+                canvas.drawRect(x.toFloat(),y.toFloat(),x+1f,y+24f,paint)
+            }
+        }
+        paint.alpha = 255; paint.color = edge
+        canvas.drawRect(5f,2f,379f,5f,paint); canvas.drawRect(5f,219f,379f,222f,paint)
+        canvas.drawRect(2f,5f,5f,219f,paint); canvas.drawRect(379f,5f,382f,219f,paint)
+        paint.color = p.accentColor
+        for (x in listOf(6f,366f)) for (y in listOf(6f,206f)) {
+            canvas.drawRect(x,y,x+12,y+3,paint); canvas.drawRect(x,y,x+3,y+12,paint)
+            canvas.drawRect(x+6,y+6,x+9,y+9,paint)
+        }
+        views.setImageViewBitmap(R.id.widgetPixelBackdrop,b)
     }
 
     fun tintBg(views: RemoteViews, viewId: Int, colorInt: Int) {
@@ -188,7 +213,7 @@ class InkordWidgetProvider : AppWidgetProvider() {
             val summary = InkordStore.load(context)
             val p = InkWidgetStyle.resolve(context)
 
-            InkWidgetStyle.tintBg(views, R.id.widgetRoot, p.bgColor)
+            InkWidgetStyle.pixelBackdrop(views, p)
             InkWidgetStyle.tintBg(views, R.id.widgetTodoCard, p.cardColor)
             InkWidgetStyle.tintBg(views, R.id.widgetKitchenCard, p.cardColor)
             InkWidgetStyle.tintBg(views, R.id.btnChat, p.pillColor)
@@ -283,7 +308,7 @@ class InkordCalendarWidgetProvider : AppWidgetProvider() {
             val summary = InkordStore.load(context)
             val p = InkWidgetStyle.resolve(context)
 
-            InkWidgetStyle.tintBg(views, R.id.calWidgetRoot, p.bgColor)
+            InkWidgetStyle.pixelBackdrop(views, p)
             InkWidgetStyle.tintBg(views, R.id.calWidgetLeftCard, p.cardColor)
             InkWidgetStyle.tintBg(views, R.id.calWidgetRightCard, p.cardColor)
 
@@ -426,7 +451,7 @@ class InkordLedgerWidgetProvider : AppWidgetProvider() {
             val summary = InkordStore.load(context)
             val p = InkWidgetStyle.resolve(context)
 
-            InkWidgetStyle.tintBg(views, R.id.ledgerWidgetRoot, p.bgColor)
+            InkWidgetStyle.pixelBackdrop(views, p)
             InkWidgetStyle.tintBg(views, R.id.ledgerWidgetCard, p.cardColor)
             InkWidgetStyle.tintBg(views, R.id.ledgerWidgetAddBtn, p.accentColor)
 
@@ -482,7 +507,7 @@ class InkordRemindersWidgetProvider : AppWidgetProvider() {
             val summary = InkordStore.load(context)
             val p = InkWidgetStyle.resolve(context)
 
-            InkWidgetStyle.tintBg(views, R.id.remWidgetRoot, p.bgColor)
+            InkWidgetStyle.pixelBackdrop(views, p)
             InkWidgetStyle.tintBg(views, R.id.remWidgetTodayCard, p.cardColor)
             InkWidgetStyle.tintBg(views, R.id.remWidgetLaterCard, p.cardColor)
 

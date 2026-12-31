@@ -55,7 +55,7 @@ fun InkSegmentedControl(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(StudioPixel)
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -65,7 +65,7 @@ fun InkSegmentedControl(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(StudioPixel)
                     .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
                     .clickable { onSelect(idx) }
                     .padding(vertical = 7.dp),
@@ -103,7 +103,7 @@ fun InkGroupCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(StudioPixel)
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -139,7 +139,7 @@ fun InkSettingsRow(
         Box(
             modifier = Modifier
                 .size(28.dp)
-                .clip(RoundedCornerShape(7.dp))
+                .clip(StudioPixel)
                 .background(iconBg),
             contentAlignment = Alignment.Center
         ) {
@@ -176,7 +176,7 @@ fun LedgerCategoryBadge(categoryName: String, sizeDp: Int = 34) {
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
-            .clip(CircleShape)
+            .clip(StudioPixel)
             .background(bg.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center
     ) {
@@ -237,7 +237,7 @@ fun AccountCenterSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                     InkGroupCard {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(
-                                modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.size(48.dp).clip(StudioPixel).background(MaterialTheme.colorScheme.primary),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(user.initial, color = MaterialTheme.colorScheme.onPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -251,7 +251,7 @@ fun AccountCenterSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (user.isOwner) Color(0xFFF97316) else Color(0xFF3B82F6),
                                         modifier = Modifier
-                                            .clip(CircleShape)
+                                            .clip(StudioPixel)
                                             .background((if (user.isOwner) Color(0xFFF97316) else Color(0xFF3B82F6)).copy(alpha = 0.14f))
                                             .padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
@@ -363,14 +363,14 @@ fun AccountCenterSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                                         Text(fam.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                                         if (repo.isRealtimeConnected) {
                                             Text("实时在线", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF22C55E),
-                                                modifier = Modifier.clip(CircleShape).background(Color(0x2222C55E)).padding(horizontal = 6.dp, vertical = 2.dp))
+                                                modifier = Modifier.clip(StudioPixel).background(Color(0x2222C55E)).padding(horizontal = 6.dp, vertical = 2.dp))
                                         }
                                     }
                                     Text("成员 ${fam.members.size} 人 · 共享账本 ${fam.sharedBookIds.size} 个", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (fam.joinCode.isNotBlank()) {
                                     Surface(
-                                        shape = CircleShape,
+                                        shape = StudioPixel,
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                                         modifier = Modifier.clickable { copyText("家庭加入码", fam.joinCode) }
                                     ) {
@@ -728,7 +728,7 @@ fun GlobalSettingsSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                         AndroidThemeStyle.entries.forEach { st ->
                             val selected = repo.themeStyle == st
                             Surface(
-                                shape = CircleShape,
+                                shape = StudioPixel,
                                 color = if (selected) Color(st.swatchHex) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
                                 modifier = Modifier.clickable {
                                     repo.themeStyle = st
@@ -740,7 +740,7 @@ fun GlobalSettingsSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(Color(st.swatchHex)))
+                                    Box(modifier = Modifier.size(12.dp).clip(StudioPixel).background(Color(st.swatchHex)))
                                     Text(
                                         st.label,
                                         fontSize = 12.sp,
@@ -977,7 +977,7 @@ fun GlobalSettingsSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                         repo.memories.forEachIndexed { idx, mem ->
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(mem.category, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)).padding(horizontal = 7.dp, vertical = 2.dp))
+                                    modifier = Modifier.clip(StudioPixel).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)).padding(horizontal = 7.dp, vertical = 2.dp))
                                 Text(mem.content, fontSize = 13.sp, modifier = Modifier.weight(1f))
                                 IconButton(onClick = { repo.deleteMemory(mem.id) }, modifier = Modifier.size(26.dp)) {
                                     Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
@@ -1180,9 +1180,9 @@ fun LedgerComposerSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(StudioPixel)
                                             .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent)
-                                            .border(if (selected) 1.dp else 0.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(12.dp))
+                                            .border(if (selected) 1.dp else 0.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, StudioPixel)
                                             .clickable { parentCat = cat; subCat = "" }
                                             .padding(vertical = 8.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
