@@ -197,7 +197,7 @@ fun PixelStudioScreen(repo: InkordRepository) {
                                     "dispatch_prompt" -> {
                                         val text = obj.optString("text", "").trim()
                                         if (text.isNotEmpty()) {
-                                            scope.launch { InkordAiAgent.send(repo, text) }
+                                            scope.launch { InkordAndroidAgent.send(repo, text) }
                                         }
                                     }
                                     "poke_family" -> {
