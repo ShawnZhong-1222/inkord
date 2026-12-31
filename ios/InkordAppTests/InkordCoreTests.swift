@@ -276,7 +276,11 @@ final class InkordCoreTests: XCTestCase {
         XCTAssertTrue(decoded.showThinkingProcess)
 
         let schema = InkordAgentTools.openAIToolsSchema
-        XCTAssertEqual(schema.count, 39)
+        XCTAssertEqual(schema.count, 41)
+        let toolNames = schema.compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
+        XCTAssertEqual(Set(toolNames).count, schema.count)
+        XCTAssertTrue(toolNames.contains("reminder_send_family"))
+        XCTAssertTrue(toolNames.contains("reminder_family_status"))
         let data = try JSONSerialization.data(withJSONObject: schema)
         XCTAssertGreaterThan(data.count, 500)
 
