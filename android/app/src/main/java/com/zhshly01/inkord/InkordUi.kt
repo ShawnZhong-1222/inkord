@@ -170,7 +170,7 @@ fun InkordAppRoot(repo: InkordRepository) {
                         }
                         if (stageHeight > 0.dp) HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.outline)
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            AiChatScreen(repo, embedded = true)
+                            AiChatScreen(repo, embedded = true, showEmbeddedSettings = stageHeight == 0.dp)
                         }
                     }
                 }
@@ -1426,7 +1426,7 @@ private fun LedgerScreen(repo: InkordRepository) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
+private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, showEmbeddedSettings: Boolean = true) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     LaunchedEffect(repo.studioPanel) {
@@ -1482,7 +1482,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                     Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "切换对话", modifier = Modifier.size(16.dp))
                 }
                 IconButton(onClick = { repo.createNewConversation() }) { Icon(Icons.Outlined.Edit, contentDescription = "新建对话") }
-                IconButton(onClick = { repo.showGlobalSettings = true }) { Icon(Icons.Outlined.Settings, contentDescription = "设置") }
+                if (showEmbeddedSettings) { IconButton(onClick = { repo.showGlobalSettings = true }) { Icon(Icons.Outlined.Settings, contentDescription = "设置") } }
             }
         } else CenterAlignedTopAppBar(
             title = {

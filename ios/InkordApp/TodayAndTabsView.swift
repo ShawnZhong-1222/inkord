@@ -105,7 +105,7 @@ struct InkordMainView: View {
                         .accessibilityHidden(stageHeight == 0)
                         .allowsHitTesting(stageHeight > 0)
                     if stageHeight > 0 { Rectangle().fill(Color.studioEdge).frame(height: 3) }
-                    AgentChatNativeView(engine: engine, agent: agent, embedded: true)
+                    AgentChatNativeView(engine: engine, agent: agent, embedded: true, showEmbeddedSettings: stageHeight == 0)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .background(StudioBrickPaper())

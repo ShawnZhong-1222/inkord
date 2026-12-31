@@ -517,10 +517,42 @@
   }
 
   const coreActors = {
-    xiaomo: makeActor({ id: 'xiaomo', name: '小墨 AI', kind: 'xiaomo', c: 13, r: 6, speed: 92, accessory: 'coffee' }),
+    xiaomo: makeActor({ id: 'xiaomo', name: '小墨 AI', kind: 'xiaomo', c: 13, r: 6, speed: 120, accessory: 'desk' }),
     me: makeActor({ id: 'me', name: '我', kind: 'me', c: 9, r: 9, speed: 74 }),
     mcp: makeActor({ id: 'mcp', name: 'Gemini MCP', kind: 'mcp', c: 0, r: 6, speed: 84, visible: false })
   };
+
+  let agentWorkZone = 'ai';
+  let agentWorkEpoch = 0;
+  let agentReturnPending = false;
+  document.documentElement.dataset.xiaomoZone = 'ai';
+  function goToDesk(working, bubble) {
+    agentWorkEpoch++;
+    agentReturnPending = false;
+    agentWorkZone = 'ai';
+    document.documentElement.dataset.xiaomoZone = 'ai';
+    const actor = coreActors.xiaomo;
+    moveActorTo(actor, ZONES.ai.stand.c, ZONES.ai.stand.r, () => {
+      actor.accessory = 'desk';
+      setBubble(actor, bubble || (working ? '正在电脑前回答' : ''), working ? 5 : 2);
+    });
+  }
+  function finishAgentWork() {
+    if (agentReturnPending) return;
+    if (agentWorkZone === 'ai') { goToDesk(false, '回答完成'); return; }
+    agentReturnPending = true;
+    const epoch = agentWorkEpoch;
+    const actor = coreActors.xiaomo;
+    const finishAtZone = () => {
+      if (epoch !== agentWorkEpoch) return;
+      setBubble(actor, '任务已完成 · 返回工位', 1.2);
+      setTimeout(() => { if (epoch === agentWorkEpoch) goToDesk(false, ''); }, 850);
+    };
+    if (actor.path.length) {
+      const previous = actor.onArrive;
+      actor.onArrive = () => { if (epoch === agentWorkEpoch) { if (previous) previous(); finishAtZone(); } };
+    } else finishAtZone();
+  }
 
   function allActors() {
     return [coreActors.xiaomo, coreActors.me, coreActors.mcp, ...Array.from(familyActors.values())];
@@ -561,8 +593,10 @@
     const sc = Math.floor(actor.x / TILE), sr = Math.floor((actor.y - 6) / TILE);
     actor.path = findPath(sc, sr, c, r);
     actor.onArrive = onArrive || null;
-    if (!actor.path.length && actor.onArrive) { const cb = actor.onArrive; actor.onArrive = null; cb(); }
-    else if (actor.path.length) actor.state = 'walking';
+    if (!actor.path.length) {
+      actor.state = 'idle';
+      if (actor.onArrive) { const cb = actor.onArrive; actor.onArrive = null; cb(); }
+    } else actor.state = 'walking';
   }
 
   function setBubble(actor, txt, dur = 5.5) {
@@ -894,6 +928,12 @@
         px(x + 8, y - 16, 9, 8, '#fef3c7'); px(x + 12, y - 16, 2, 8, '#b45309');
       } else if (a.accessory === 'abacus') {
         px(x + 8, y - 14, 8, 6, '#fbbf24');
+      } else if (a.accessory === 'desk') {
+        // Small typing animation at the normal computer workstation.
+        const keyY = y - 8 + (appState.aiBusy && frame % 8 < 4 ? 1 : 0);
+        px(x - 10, keyY, 21, 4, '#4e3d2d');
+        px(x - 8, keyY, 17, 2, '#dfba83');
+        px(x - 6, keyY, 2, 1, '#6b513a'); px(x, keyY, 2, 1, '#6b513a'); px(x + 5, keyY, 2, 1, '#6b513a');
       } else if (a.accessory === 'coffee') {
         px(x + 8, y - 14, 6, 6, '#ffffff'); px(x + 9, y - 12, 4, 2, '#78350f');
       }
@@ -1010,16 +1050,11 @@
         } else {
           a.x += (dx / dist) * step; a.y += (dy / dist) * step;
         }
-      } else if (a.state === 'idle' && (a.kind === 'xiaomo' || a.kind === 'family')) {
+      } else if (a.state === 'idle' && a.kind === 'family') {
         a.idleTimer -= dt;
         if (a.idleTimer <= 0) {
           a.idleTimer = 7 + Math.random() * 8;
-          if (a.kind === 'xiaomo' && a.bubbleTimer <= 0) {
-            const spots = [ZONES.lounge.stand, ZONES.ai.stand, ZONES.reminders.stand];
-            const pick = spots[Math.floor(Math.random() * spots.length)];
-            a.accessory = pick === ZONES.lounge.stand ? 'coffee' : null;
-            moveActorTo(a, pick.c, pick.r);
-          } else if (a.kind === 'family' && a.bubbleTimer <= 0) {
+          if (a.kind === 'family' && a.bubbleTimer <= 0) {
             const spots = [ZONES.lounge.standAlt, { c: 11, r: 9 }, { c: 8, r: 11 }];
             const pick = spots[Math.floor(Math.random() * spots.length)];
             moveActorTo(a, pick.c, pick.r);
@@ -1150,15 +1185,14 @@
     const type = evt.type || '';
     if (type === 'agent_thinking') {
       aiGlow = 6;
-      setStatus('小墨正在深度思考…');
-      moveActorTo(coreActors.xiaomo, ZONES.ai.stand.c, ZONES.ai.stand.r, () => {
-        coreActors.xiaomo.accessory = 'think';
-        setBubble(coreActors.xiaomo, '正在处理任务…', 6);
-      });
-      pushLog('小墨正在处理对话或任务', 'AI');
+      setStatus('小墨正在电脑前回答…');
+      goToDesk(true, '正在电脑前回答');
+      pushLog('小墨在电脑工位处理问题', 'AI');
     } else if (type === 'agent_tool') {
       const z = ZONES[evt.zone] || ZONES.ai;
-      const accMap = { wiki: 'book', ledger: 'abacus', kitchen: 'chef', ai: 'think', mcp: 'think', reminders: null };
+      const accMap = { wiki: 'book', ledger: 'abacus', kitchen: 'chef', ai: 'desk', mcp: 'think', reminders: null };
+      agentWorkEpoch++; agentReturnPending = false;
+      agentWorkZone = z.id; document.documentElement.dataset.xiaomoZone = z.id;
       setStatus(`小墨执行中：${evt.label || z.title}`);
       moveActorTo(coreActors.xiaomo, z.stand.c, z.stand.r, () => {
         coreActors.xiaomo.accessory = accMap[z.id] || null;
@@ -1174,6 +1208,7 @@
       if (evt.done) {
         setStatus('小墨已完成本次任务');
         spawnParticles(coreActors.xiaomo.x, coreActors.xiaomo.y - 22, 'spark', 6);
+        finishAgentWork();
       }
     } else if (type === 'workbench_presence') {
       const selfUid = appState.selfUserId || '';
@@ -1237,16 +1272,11 @@
       const kind = evt.kind || '';
       if (kind === 'kitchen') {
         stoveFire = 5.5;
-        moveActorTo(coreActors.xiaomo, ZONES.kitchen.stand.c, ZONES.kitchen.stand.r, () => {
-          coreActors.xiaomo.accessory = 'chef';
-          setBubble(coreActors.xiaomo, evt.summary || '小厨房同步更新！', 5);
-        });
+        // Background household synchronization is not a delegated AI task.
+        // Show its room effect and activity line without moving the assistant.
       } else if (kind === 'books') {
         ledgerCoins = 4;
-        moveActorTo(coreActors.xiaomo, ZONES.ledger.stand.c, ZONES.ledger.stand.r, () => {
-          coreActors.xiaomo.accessory = 'abacus';
-          setBubble(coreActors.xiaomo, evt.summary || '共享账本更新！', 5);
-        });
+        // Keep the assistant at its current real task.
       }
       pushLog(evt.summary || '家庭共享数据已实时同步', '家庭');
     }
@@ -1255,7 +1285,10 @@
 
   function applyState(st) {
     if (!st || typeof st !== 'object') return;
+    const wasBusy = appState.aiBusy;
     Object.assign(appState, st);
+    if (wasBusy && st.aiBusy === false && agentWorkZone !== 'ai') finishAgentWork();
+    else if (wasBusy && st.aiBusy === false && agentWorkZone === 'ai') goToDesk(false, '');
     if (['ink','bamboo','ocean','amber','plum'].includes(st.themeStyle)) document.documentElement.dataset.theme = st.themeStyle;
     if (st.isDark === false) document.documentElement.classList.add('theme-light');
     else if (st.isDark === true) document.documentElement.classList.remove('theme-light');

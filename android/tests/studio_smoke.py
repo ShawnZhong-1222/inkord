@@ -38,6 +38,10 @@ def run():
     wait_for('墨序 · 工作室')
     wait_for('静态画面',45)
     assert_scene('live-light')
+    assert len(nodes('设置')) == 1, 'duplicate settings entry'
+    tap('扩大对话区域');wait_for('显示工作室');assert len(nodes('设置')) == 1
+    tap('显示工作室');wait_for('墨序 · 工作室')
+    assert len(nodes('设置')) == 1
     for label in ['今天','记账','知识库','小厨房']: room_back(label)
     tap('静态画面');wait_for('像素工作室静态画面');assert_scene('native-fallback')
     for label in ['今天','记账']: room_back(label)

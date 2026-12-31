@@ -6,6 +6,7 @@ struct AgentChatNativeView: View {
     @ObservedObject var engine: InkordEngine
     @ObservedObject var agent: InkordAgentController
     var embedded: Bool = false
+    var showEmbeddedSettings: Bool = true
     @State private var inputText = ""
     @State private var expandedReasoningIds: Set<String> = []
     @State private var showCompactedSummary = false
@@ -161,10 +162,12 @@ struct AgentChatNativeView: View {
                 _ = agent.createNewConversation()
             } label: { Image(systemName: "square.and.pencil").frame(width: 44, height: 44) }
             .accessibilityLabel("新建对话")
-            Button { isComposerFocused = false; engine.openGlobalSettings() } label: {
-                Image(systemName: "gearshape").frame(width: 44, height: 44)
+            if showEmbeddedSettings {
+                Button { isComposerFocused = false; engine.openGlobalSettings() } label: {
+                    Image(systemName: "gearshape").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("全局设置")
             }
-            .accessibilityLabel("全局设置")
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 8)
@@ -801,7 +804,7 @@ struct AgentChatNativeView: View {
                 .padding(.horizontal, 12)
             }
             .onAppear {
-                if !embedded { Task { await agent.refreshQuotaBalance(silent: true) } }
+                Task { await agent.refreshQuotaBalance(silent: true) }
             }
             .onChange(of: agent.settings.provider) { _, _ in
                 Task { await agent.refreshQuotaBalance(silent: true) }
