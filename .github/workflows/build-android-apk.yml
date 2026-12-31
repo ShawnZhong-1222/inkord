@@ -13,6 +13,11 @@ on:
         required: false
         default: ""
         type: string
+      ipa_url:
+        description: "Optional signed iOS IPA artifact URL to mirror into the Release"
+        required: false
+        default: ""
+        type: string
   push:
     branches:
       - main
@@ -33,6 +38,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ inputs.from_run_id }}
           TAG: ${{ inputs.release_tag }}
+          IPA_URL: ${{ inputs.ipa_url }}
         run: |
           set -euo pipefail
           mkdir -p dl
@@ -42,6 +48,14 @@ jobs:
           ls -lh "$APK_FILE"
           sha256sum "$APK_FILE"
           gh release upload "$TAG" "$APK_FILE" -R "${{ github.repository }}" --clobber
+          if [ -n "$IPA_URL" ]; then
+            IPA_NAME="$(basename "${IPA_URL%%\?*}")"
+            curl -fSL --retry 3 --max-time 120 -o "dl/$IPA_NAME" "$IPA_URL"
+            unzip -l "dl/$IPA_NAME" | grep -E 'Inkord\.app/Inkord$|InkordWidget\.appex/InkordWidget$|InkordPixelStudio\.html'
+            ls -lh "dl/$IPA_NAME"
+            sha256sum "dl/$IPA_NAME"
+            gh release upload "$TAG" "dl/$IPA_NAME" -R "${{ github.repository }}" --clobber
+          fi
 
   build-apk:
     if: github.event_name != 'workflow_dispatch' || inputs.from_run_id == ''
