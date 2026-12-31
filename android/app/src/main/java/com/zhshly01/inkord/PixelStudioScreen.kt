@@ -310,8 +310,7 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
                             cv.restore()
                         }
                     }
-                    Text("工作室实时动态
-$taskStatus",style=TextStyle(color=Color.White,fontSize=10.sp,fontWeight=FontWeight.SemiBold,shadow=Shadow(Color.Black,Offset(1f,1f),3f)), modifier=Modifier.align(Alignment.TopStart).padding(5.dp).widthIn(max=sceneWidth*0.58f),maxLines=3,overflow=TextOverflow.Ellipsis)
+                    Text("工作室实时动态\n$taskStatus",style=TextStyle(color=Color.White,fontSize=10.sp,fontWeight=FontWeight.SemiBold,shadow=Shadow(Color.Black,Offset(1f,1f),3f)), modifier=Modifier.align(Alignment.TopStart).padding(5.dp).widthIn(max=sceneWidth*0.58f),maxLines=3,overflow=TextOverflow.Ellipsis)
                 }
             }
         }
