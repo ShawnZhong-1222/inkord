@@ -96,8 +96,8 @@ struct InkordMainView: View {
         ZStack(alignment: .top) {
             GeometryReader { geometry in
                 let expanded = engine.studioPanel == .chat
-                let stageHeight: CGFloat = expanded || geometry.size.height < 440
-                    ? 0 : min(geometry.size.height * 0.49, 440)
+                // Only explicit navigation opens the conversation; keyboard size is not a route.
+                let stageHeight: CGFloat = expanded ? 0 : min(geometry.size.height * 0.49, 440)
                 VStack(spacing: 0) {
                     PixelStudioNativeView(engine: engine, hub: hub, agent: agent, sceneVisible: stageHeight > 0 && engine.studioPanel == nil)
                         .frame(height: stageHeight)

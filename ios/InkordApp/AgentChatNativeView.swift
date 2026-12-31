@@ -20,6 +20,29 @@ struct AgentChatNativeView: View {
     @State private var attachedFileNote: WikiNote? = nil
     @FocusState private var isComposerFocused: Bool
 
+    private var agentOpen: Bool { !embedded || engine.studioPanel == .chat }
+
+    private var studioConversationEntry: some View {
+        Button {
+            isComposerFocused = false
+            engine.openStudioPanel(.chat)
+        } label: {
+            HStack(spacing: 9) {
+                StudioGlyph(kind: "ai", size: 24)
+                Text(agent.pendingApproval != nil ? "小墨有待确认事项" :
+                     (!inputText.isEmpty || attachedImageData != nil || attachedFileNote != nil ? "继续未发送草稿" : "和小墨对话"))
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .padding(.horizontal, 14)
+            .background(Color.studioInset)
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .top) { Rectangle().fill(Color.studioEdge).frame(height: 2).allowsHitTesting(false) }
+    }
+
     private let starterPrompts = [
         "汇总今天待办、本月支出与预算剩余",
         "在我的 PDF 手册里查一下 Global reset 相关说明",
@@ -34,7 +57,7 @@ struct AgentChatNativeView: View {
                 if embedded { embeddedHeader }
                 chatScrollArea
 
-                if let approval = agent.pendingApproval {
+                if agentOpen, let approval = agent.pendingApproval {
                     approvalCard(approval)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -56,7 +79,7 @@ struct AgentChatNativeView: View {
                     .background(Color.studioPanel)
                 }
 
-                composerBar
+                if agentOpen { composerBar } else { studioConversationEntry }
             }
             .background(StudioBrickPaper())
             .navigationBarTitleDisplayMode(.inline)
@@ -126,7 +149,7 @@ struct AgentChatNativeView: View {
             }
             .toolbar(embedded ? .hidden : .visible, for: .navigationBar)
             .onChange(of: engine.studioPanel) { _, panel in
-                if embedded && panel != nil && panel != .chat { isComposerFocused = false }
+                if embedded && panel != .chat { isComposerFocused = false }
             }
             .sheet(isPresented: $showConversationsSheet) {
                 conversationsDrawerSheet
@@ -141,27 +164,36 @@ struct AgentChatNativeView: View {
                 if engine.studioPanel == .chat { engine.closeStudioPanel() }
                 else { engine.openStudioPanel(.chat) }
             } label: {
-                Image(systemName: engine.studioPanel == .chat ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                Image(systemName: agentOpen ? "chevron.left" : "bubble.left.and.bubble.right")
                     .frame(width: 44, height: 44)
             }
             .accessibilityLabel(engine.studioPanel == .chat ? "显示工作室" : "扩大对话区域")
-            Button { isComposerFocused = false; showConversationsSheet = true } label: {
-                HStack(spacing: 4) {
-                    StudioGlyph(kind: "ai", size: 22)
-                    Text(agent.messages.isEmpty ? "小墨工位" : agent.activeConversationTitle)
-                        .font(.subheadline.weight(.bold)).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption)
+            Button {
+                isComposerFocused = false
+                if agentOpen { showConversationsSheet = true }
+                else { engine.openStudioPanel(.chat) }
+            } label: {
+                HStack(spacing: 8) {
+                    StudioGlyph(kind: "ai", size: 24)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("小墨").font(.subheadline.weight(.bold))
+                        Text(agent.isRunning ? "正在处理任务" : (agentOpen && !agent.messages.isEmpty ? agent.activeConversationTitle : "私人智能体 · 随时交谈"))
+                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    if agentOpen { Image(systemName: "chevron.down").font(.caption) }
                 }
                 .frame(minHeight: 44)
             }
             .accessibilityLabel("切换对话")
             Spacer(minLength: 4)
-            Button {
-                isComposerFocused = false
-                expandedReasoningIds.removeAll()
-                _ = agent.createNewConversation()
-            } label: { Image(systemName: "square.and.pencil").frame(width: 44, height: 44) }
-            .accessibilityLabel("新建对话")
+            if agentOpen {
+                Button {
+                    isComposerFocused = false
+                    expandedReasoningIds.removeAll()
+                    _ = agent.createNewConversation()
+                } label: { Image(systemName: "square.and.pencil").frame(width: 44, height: 44) }
+                .accessibilityLabel("新建对话")
+            }
             if showEmbeddedSettings {
                 Button { isComposerFocused = false; engine.openGlobalSettings() } label: {
                     Image(systemName: "gearshape").frame(width: 44, height: 44)
@@ -303,7 +335,7 @@ struct AgentChatNativeView: View {
                                 ScrollView(.horizontal, showsIndicators: false) {
                                     HStack {
                                         ForEach(["查今日安排", "查本月账单", "今晚吃啥", "查知识库"], id: \.self) { prompt in
-                                            Button(prompt) { inputText = prompt; isComposerFocused = true }.buttonStyle(StudioOutlineButtonStyle()).frame(minHeight: 44)
+                                            Button(prompt) { inputText = prompt; if !agentOpen { engine.openStudioPanel(.chat) } else { isComposerFocused = true } }.buttonStyle(StudioOutlineButtonStyle()).frame(minHeight: 44)
                                         }
                                     }
                                 }
@@ -940,7 +972,7 @@ struct AgentChatNativeView: View {
                 }
             }
 
-            TextField("吩咐墨序 AI（查手册 / 传文件 / 识图 / 记账…）", text: $inputText, axis: .vertical)
+            TextField("给小墨发消息", text: $inputText, axis: .vertical)
                 .focused($isComposerFocused)
                 .lineLimit(1...4)
                 .padding(.horizontal, 12)

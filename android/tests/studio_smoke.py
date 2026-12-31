@@ -39,8 +39,48 @@ def run():
     wait_for('工作室像素场景',45)
     assert_scene('live-light')
     assert len(nodes('设置')) == 1, 'duplicate settings entry'
-    tap('扩大对话区域');wait_for('显示工作室');assert len(nodes('设置')) == 1
+    # Home is a preview with an explicit agent route, not a focusable composer.
+    assert not any(n.get('class')=='android.widget.EditText' for n in ui().iter('node')), 'home exposes a keyboard input'
+    tap('和小墨对话');wait_for('显示工作室');assert len(nodes('设置')) == 1
+    def edit_node():
+        return next(n for n in ui().iter('node') if n.get('class')=='android.widget.EditText')
+    def tap_node(n):
+        x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds')))
+        adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+    def keyboard_case(suffix):
+        tap_node(edit_node())
+        adb('shell','input','text','SyntheticDraft')
+        time.sleep(1)
+        n=edit_node(); box=list(map(int,re.findall(r'\d+',n.get('bounds'))))
+        assert 'SyntheticDraft' in (n.get('text') or ''), 'draft not entered'
+        assert 'mInputShown=true' in adb('shell','dumpsys','input_method'), 'IME did not open'
+        bar=wait_for('发送')
+        barbox=list(map(int,re.findall(r'\d+',bar.get('bounds'))))
+        im=snapshot('agent-keyboard-'+suffix)
+        # Top title, editable composer and send remain on-screen, above the IME.
+        assert 0 < box[1] < box[3] < im.height*0.85, ('composer outside keyboard-safe viewport',box)
+        assert 0 < barbox[1] < barbox[3] < im.height*0.85
+        wait_for('显示工作室')
+        adb('shell','input','keyevent','KEYCODE_BACK')
+        time.sleep(.5)
+        wait_for('显示工作室')
+        tap('显示工作室'); wait_for('墨序 · 工作室')
+        assert_scene('agent-back-'+suffix)
+        wait_for('继续未发送草稿')
+        assert not any(n.get('class')=='android.widget.EditText' for n in ui().iter('node')), 'home regained input'
+        tap('继续未发送草稿'); wait_for('显示工作室')
+        assert 'SyntheticDraft' in (edit_node().get('text') or ''), 'return lost draft'
+        # clear only synthetic text
+        tap_node(edit_node())
+        adb('shell','input','keyevent','KEYCODE_MOVE_END')
+        for _ in range(14): adb('shell','input','keyevent','KEYCODE_DEL')
+        adb('shell','input','keyevent','KEYCODE_BACK')
+        time.sleep(.5)
+    keyboard_case('390')
+    adb('shell','wm','size','640x1280');time.sleep(2)
+    keyboard_case('320')
     tap('显示工作室');wait_for('墨序 · 工作室')
+    adb('shell','wm','size','780x1688');time.sleep(2)
     assert len(nodes('设置')) == 1
     tap('设置');wait_for('全局设置')
     for _ in range(14):
