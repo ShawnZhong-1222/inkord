@@ -6,12 +6,14 @@ on:
       runner:
         description: "macOS runner label"
         required: false
-        default: "macos-15"
+        default: "macos-26"
         type: choice
         options:
           - macos-15
           - macos-latest
           - macos-15-intel
+          - macos-26
+          - macos-26-intel
       release_tag:
         description: "Optional GitHub Release tag to attach IPA to (e.g. v6.0.0)"
         required: false
@@ -26,7 +28,7 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     permissions:
       contents: write
     defaults:
