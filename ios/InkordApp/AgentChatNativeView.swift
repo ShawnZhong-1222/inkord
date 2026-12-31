@@ -802,7 +802,7 @@ struct AgentChatNativeView: View {
                 Text("已附加文件：\(fileNote.title)")
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
-                Text("\(fileNote.effectiveFormatBadge) · 已解析 \(fileNote.content.count) 字并存入「对话附件」，AI 可直接阅读与按页深搜")
+                Text("\(fileNote.formatBadge) · 已解析 \(fileNote.content.count) 字并存入「对话附件」，AI 可直接阅读与按页深搜")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -904,7 +904,7 @@ struct AgentChatNativeView: View {
             let bodyNote = snippet.isEmpty
                 ? "（该文件为扫描版/二进制格式，请直接调用 wiki_read(id: \"\(f.id)\", ocr: true) 或 wiki_outline(id: \"\(f.id)\") 读取内容）"
                 : "已提取正文摘录（如需完整分页或 OCR 请调用 wiki_read(id: \"\(f.id)\")）：\n```\n\(snippet)\n```"
-            text = "\(baseQ)\n\n【用户附加文件：\(f.title)｜格式：\(f.effectiveFormatBadge)｜知识库ID：\(f.id)】\n\(bodyNote)"
+            text = "\(baseQ)\n\n【用户附加文件：\(f.title)｜格式：\(f.formatBadge)｜知识库ID：\(f.id)】\n\(bodyNote)"
         }
         agent.send(userText: text, imageData: imgData)
     }
