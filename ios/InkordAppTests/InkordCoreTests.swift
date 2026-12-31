@@ -1410,4 +1410,21 @@ final class InkordCoreTests: XCTestCase {
         XCTAssertEqual(r2.updated, 6)
         XCTAssertEqual(engine.snapshot.resolvedCalendarMarks.count, 6)
     }
+
+    func testPixelStudioZoneMappingAndPrivacyCoarseStatus() {
+        XCTAssertEqual(PixelStudioZoneMapper.zone(forToolName: "wiki_search"), "wiki")
+        XCTAssertEqual(PixelStudioZoneMapper.zone(forToolName: "ledger_add"), "ledger")
+        XCTAssertEqual(PixelStudioZoneMapper.zone(forToolName: "kitchen_upsert_dish"), "kitchen")
+        XCTAssertEqual(PixelStudioZoneMapper.zone(forToolName: "calendar_import_batch"), "reminders")
+        XCTAssertEqual(PixelStudioZoneMapper.zone(forToolName: "web_search"), "mcp")
+        XCTAssertEqual(PixelStudioZoneMapper.zone(forToolName: "unknown_tool"), "ai")
+
+        XCTAssertEqual(PixelStudioZoneMapper.coarseStatus(forZone: "wiki"), "正在看书学习")
+        XCTAssertEqual(PixelStudioZoneMapper.coarseStatus(forZone: "ledger"), "正在算账整理")
+        XCTAssertEqual(PixelStudioZoneMapper.coarseStatus(forZone: "kitchen"), "正在小厨房忙活")
+        XCTAssertEqual(PixelStudioZoneMapper.coarseStatus(forZone: "lounge"), "休息喝咖啡中")
+
+        let bundled = Bundle.main.url(forResource: "InkordPixelStudio", withExtension: "html")
+        XCTAssertNotNil(bundled, "InkordPixelStudio.html must be bundled in InkordApp")
+    }
 }

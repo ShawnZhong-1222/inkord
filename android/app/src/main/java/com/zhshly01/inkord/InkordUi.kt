@@ -105,8 +105,8 @@ fun InkordAppRoot(repo: InkordRepository) {
             InkordHubApi.checkAppUpdate(repo, silent = true, autoPrompt = true)
             if (repo.activeFamily != null) {
                 InkordHubApi.syncFamilyAll(repo)
-                InkordHubApi.startRealtime(scope, repo)
             }
+            InkordHubApi.startRealtime(scope, repo)
         } else {
             InkordHubApi.stopRealtime(repo)
         }
@@ -122,41 +122,47 @@ fun InkordAppRoot(repo: InkordRepository) {
     }
 
     InkordTheme(appearanceMode = repo.appearanceMode, themeStyle = repo.themeStyle) {
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHost) },
-            bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                    val items = listOf(
-                        Triple(InkTab.TODAY, Icons.Filled.CalendarToday, Icons.Outlined.CalendarToday),
-                        Triple(InkTab.LEDGER, Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
-                        Triple(InkTab.AI, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
-                        Triple(InkTab.WIKI, Icons.Filled.MenuBook, Icons.Outlined.MenuBook),
-                        Triple(InkTab.KITCHEN, Icons.Filled.Restaurant, Icons.Outlined.Restaurant)
-                    )
-                    items.forEach { (tab, selIcon, unselIcon) ->
-                        val selected = repo.selectedTab == tab
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { repo.selectedTab = tab },
-                            icon = { Icon(if (selected) selIcon else unselIcon, contentDescription = tab.label) },
-                            label = { Text(tab.label, fontSize = 11.sp, maxLines = 1) }
+        if (repo.showPixelStudio) {
+            Scaffold(snackbarHost = { SnackbarHost(snackbarHost) }) { _ ->
+                PixelStudioScreen(repo = repo)
+            }
+        } else {
+            Scaffold(
+                snackbarHost = { SnackbarHost(snackbarHost) },
+                bottomBar = {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                        val items = listOf(
+                            Triple(InkTab.TODAY, Icons.Filled.CalendarToday, Icons.Outlined.CalendarToday),
+                            Triple(InkTab.LEDGER, Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
+                            Triple(InkTab.AI, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
+                            Triple(InkTab.WIKI, Icons.Filled.MenuBook, Icons.Outlined.MenuBook),
+                            Triple(InkTab.KITCHEN, Icons.Filled.Restaurant, Icons.Outlined.Restaurant)
                         )
+                        items.forEach { (tab, selIcon, unselIcon) ->
+                            val selected = repo.selectedTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { repo.selectedTab = tab },
+                                icon = { Icon(if (selected) selIcon else unselIcon, contentDescription = tab.label) },
+                                label = { Text(tab.label, fontSize = 11.sp, maxLines = 1) }
+                            )
+                        }
                     }
                 }
-            }
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
-                when (repo.selectedTab) {
-                    InkTab.TODAY -> TodayScreen(repo)
-                    InkTab.LEDGER -> LedgerScreen(repo)
-                    InkTab.AI -> AiChatScreen(repo)
-                    InkTab.WIKI -> WikiScreen(repo)
-                    InkTab.KITCHEN -> KitchenScreen(repo)
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    when (repo.selectedTab) {
+                        InkTab.TODAY -> TodayScreen(repo)
+                        InkTab.LEDGER -> LedgerScreen(repo)
+                        InkTab.AI -> AiChatScreen(repo)
+                        InkTab.WIKI -> WikiScreen(repo)
+                        InkTab.KITCHEN -> KitchenScreen(repo)
+                    }
                 }
             }
         }
@@ -289,6 +295,9 @@ private fun TodayScreen(repo: InkordRepository) {
             title = { Text("今天 · ${todayStr.drop(5)}", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
             navigationIcon = { AccountAvatarButton(repo) },
             actions = {
+                IconButton(onClick = { repo.showPixelStudio = true }) {
+                    Icon(Icons.Outlined.GridView, contentDescription = "像素工作室")
+                }
                 if (repo.isLoggedIn && repo.activeFamily != null) {
                     IconButton(onClick = { scope.launch { InkordHubApi.syncFamilyAll(repo); repo.showToast("已同步家庭数据") } }) {
                         Icon(Icons.Outlined.CloudUpload, contentDescription = "同步")

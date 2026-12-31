@@ -34,9 +34,9 @@ class MainActivity : ComponentActivity() {
         repo.refreshHomeWidget()
         if (repo.isLoggedIn) {
             lifecycleScope.launch { InkordHubApi.checkAppUpdate(repo, silent = true) }
-        }
-        if (repo.isLoggedIn && repo.activeFamily != null) {
-            lifecycleScope.launch { InkordHubApi.syncFamilyAll(repo) }
+            if (repo.activeFamily != null) {
+                lifecycleScope.launch { InkordHubApi.syncFamilyAll(repo) }
+            }
             InkordHubApi.startRealtime(lifecycleScope, repo)
         }
     }
@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
     private fun handleDeepLink(uri: Uri?) {
         if (uri == null || !uri.scheme.equals("inkord", ignoreCase = true)) return
         val path = uri.getQueryParameter("path")?.trim() ?: return
+        repo.showPixelStudio = false
         when {
             path.startsWith("/menu") -> repo.selectedTab = InkTab.KITCHEN
             path.startsWith("/wiki/chat") -> repo.selectedTab = InkTab.AI

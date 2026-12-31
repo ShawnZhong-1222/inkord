@@ -224,6 +224,13 @@ final class InkordEngine: ObservableObject {
     @Published var newlyRotatedShortcutToken: String?
     @Published var appearanceMode: InkordAppearanceMode = InkordStore.loadAppearanceMode()
     @Published var themeStyle: InkordThemeStyle = InkordStore.loadThemeStyle()
+    @Published var launchToPixelStudio: Bool = UserDefaults.standard.object(forKey: "inkord.v6.launchPixelStudio") as? Bool ?? true
+    @Published var showPixelStudio: Bool = UserDefaults.standard.object(forKey: "inkord.v6.launchPixelStudio") as? Bool ?? true
+
+    func setLaunchToPixelStudio(_ enabled: Bool) {
+        launchToPixelStudio = enabled
+        UserDefaults.standard.set(enabled, forKey: "inkord.v6.launchPixelStudio")
+    }
 
     func setAppearanceMode(_ mode: InkordAppearanceMode) {
         appearanceMode = mode
@@ -663,6 +670,7 @@ final class InkordEngine: ObservableObject {
 
     func handleDeepLink(_ url: URL) {
         guard let target = InkordRoute.resolveDeepLink(url) else { return }
+        showPixelStudio = false
         let path = target.path
         if path.hasPrefix("/wiki/personal") || path.hasPrefix("/wiki/life") {
             switch target.fragment {

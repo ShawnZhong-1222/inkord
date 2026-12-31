@@ -73,8 +73,20 @@ struct GlobalSettingsView: View {
                     .foregroundStyle(.primary)
                 }
 
-                // 0.5 Appearance & Theme (Synced Across App + Home Screen Widgets)
+                // 0.5 Appearance, Theme & Pixel Studio Landing
                 Section {
+                    Toggle("启动 App 默认进入像素工作室", isOn: Binding(
+                        get: { engine.launchToPixelStudio },
+                        set: { engine.setLaunchToPixelStudio($0) }
+                    ))
+                    Button {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            engine.showPixelStudio = true
+                        }
+                    } label: {
+                        Label("立即进入墨序像素工作室", systemImage: "sparkles.rectangle.stack")
+                    }
                     Picker("深色与浅色模式", selection: Binding(
                         get: { engine.appearanceMode },
                         set: { engine.setAppearanceMode($0) }

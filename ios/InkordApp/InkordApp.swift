@@ -47,8 +47,8 @@ struct InkordApp: App {
                             if engine.hub.familyKitchenSyncEnabled {
                                 await engine.hub.syncFamilyKitchen(kitchen: engine.kitchenStore, engine: engine, silent: true)
                             }
-                            engine.hub.startFamilyRealtime(engine: engine)
                         }
+                        engine.hub.startFamilyRealtime(engine: engine)
                         if engine.hub.autoCloudSyncEnabled {
                             engine.hub.startAutoSyncScheduler(engine: engine)
                         }
@@ -68,8 +68,8 @@ struct InkordApp: App {
                             if engine.hub.familyKitchenSyncEnabled {
                                 await engine.hub.syncFamilyKitchen(kitchen: engine.kitchenStore, engine: engine, silent: true)
                             }
-                            engine.hub.startFamilyRealtime(engine: engine)
                         }
+                        engine.hub.startFamilyRealtime(engine: engine)
                         if engine.hub.autoCloudSyncEnabled {
                             engine.hub.startAutoSyncScheduler(engine: engine)
                             await engine.hub.checkAndRunScheduledBackup(engine: engine)

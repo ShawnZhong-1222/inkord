@@ -93,7 +93,13 @@ struct InkordMainView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            InkordMainTabView(engine: engine, agent: agent)
+            if engine.showPixelStudio {
+                PixelStudioNativeView(engine: engine, hub: hub, agent: agent)
+                    .transition(.opacity)
+            } else {
+                InkordMainTabView(engine: engine, agent: agent)
+                    .transition(.opacity)
+            }
 
             if let msg = engine.toastMessage {
                 Text(msg)
@@ -497,6 +503,14 @@ struct TodayNativeView: View {
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            engine.showPixelStudio = true
+                        }
+                    } label: {
+                        Image(systemName: "sparkles.rectangle.stack")
+                    }
+                    .accessibilityLabel("像素工作室")
                     if hub.isLoggedIn && hub.activeFamily != nil {
                         Button {
                             Task {

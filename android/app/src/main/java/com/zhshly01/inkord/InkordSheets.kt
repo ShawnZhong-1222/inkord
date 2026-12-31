@@ -500,6 +500,17 @@ fun AccountCenterSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                         }
                     }
 
+                    // 5.5 Server URL Editor (Always accessible even when logged in)
+                    InkGroupCard(title = "连接中心地址") {
+                        OutlinedTextField(
+                            value = repo.hubServerUrl,
+                            onValueChange = { repo.hubServerUrl = it; repo.saveHubPrefs() },
+                            label = { Text("服务器地址") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
                     // 6. Logout
                     InkGroupCard {
                         TextButton(
@@ -702,8 +713,17 @@ fun GlobalSettingsSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                     ) { onDismiss(); repo.showAccountCenter = true }
                 }
 
-                // 0.5 Appearance & Theme (Synced to App + Home Screen Widget)
-                InkGroupCard(title = "外观与主题", footer = "深浅色与主题配色会立即同步到桌面墨序小组件。") {
+                // 0.5 Appearance, Theme & Pixel Studio Landing
+                InkGroupCard(title = "外观、主题与像素工作室", footer = "冷启动默认进入像素工作室；深浅色与主题配色会立即同步到桌面墨序小组件。") {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text("启动 App 默认进入像素工作室", fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = repo.launchToPixelStudio, onCheckedChange = { repo.saveLaunchPixelStudioPref(it) })
+                    }
+                    OutlinedButton(
+                        onClick = { onDismiss(); repo.showPixelStudio = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("立即进入墨序像素工作室") }
+                    HorizontalDivider(thickness = 0.5.dp)
                     InkSegmentedControl(
                         items = AndroidAppearanceMode.entries.map { it.label },
                         selectedIndex = AndroidAppearanceMode.entries.indexOf(repo.appearanceMode).coerceAtLeast(0),

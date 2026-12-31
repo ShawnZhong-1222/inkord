@@ -640,6 +640,29 @@ struct AccountCenterView: View {
                 }
             }
 
+            // 5.5 Server URL Editor (Always accessible even when logged in)
+            Section("连接中心地址") {
+                DisclosureGroup(isExpanded: $showServerEditor) {
+                    TextField("https://your-inkord-hub.example.com", text: $hub.serverURLString)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.caption.monospaced())
+                    Button("恢复默认地址") {
+                        hub.serverURLString = InkordConfig.baseURL.absoluteString
+                    }
+                    .font(.caption)
+                } label: {
+                    HStack {
+                        Text("服务器")
+                        Spacer()
+                        Text(hub.serverURLString)
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+
             // 6. Logout
             Section {
                 Button("退出登录（切回纯本地离线模式）", role: .destructive) {

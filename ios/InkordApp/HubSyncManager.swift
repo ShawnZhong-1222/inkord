@@ -607,13 +607,16 @@ final class InkordHubManager: ObservableObject {
 
     func startFamilyRealtime(engine: InkordEngine) {
         stopFamilyRealtime()
-        guard isLoggedIn, let fam = activeFamily else { return }
-        let famId = fam.id
+        guard isLoggedIn else { return }
+        let ssePath: String = {
+            if let fam = activeFamily { return "/api/v5/family/\(fam.id)/events" }
+            return "/api/v5/workbench/events"
+        }()
         sseTask = Task { [weak self, weak engine] in
             while !Task.isCancelled {
                 guard let self, let engine, self.isLoggedIn else { break }
                 do {
-                    var req = try self.makeRequest(path: "/api/v5/family/\(famId)/events")
+                    var req = try self.makeRequest(path: ssePath)
                     req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     let (bytes, resp) = try await self.sseSession.bytes(for: req)
                     guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
@@ -643,7 +646,30 @@ final class InkordHubManager: ObservableObject {
                                 } else {
                                     await self.refreshMe()
                                 }
+                                PixelStudioEventBus.emit([
+                                    "type": "family_update",
+                                    "kind": kind,
+                                    "summary": summary
+                                ])
                                 engine.showToast(summary)
+                            }
+                            curEvent = ""
+                        } else if line.hasPrefix("data:") && (curEvent == "workbench_presence" || curEvent == "workbench_event" || curEvent == "family_poke") {
+                            let jsonStr = String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                            if let d = jsonStr.data(using: .utf8),
+                               var obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                                if curEvent == "workbench_presence" {
+                                    let subType = (obj["type"] as? String) ?? ""
+                                    obj["mode"] = subType
+                                }
+                                obj["type"] = curEvent
+                                PixelStudioEventBus.emit(obj)
+                                if curEvent == "family_poke",
+                                   let fromName = obj["fromName"] as? String,
+                                   let emoji = obj["emoji"] as? String,
+                                   (obj["fromUserId"] as? String) != self.currentUser?.id {
+                                    engine.showToast("\(fromName) \(emoji)")
+                                }
                             }
                             curEvent = ""
                         } else if line.hasPrefix("data:") && curEvent == "app_update" {
@@ -664,6 +690,30 @@ final class InkordHubManager: ObservableObject {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
         }
+    }
+
+    func sendWorkbenchActivity(zone: String, detailText: String, coarseText: String, actorKind: String = "me") async {
+        guard isLoggedIn else { return }
+        let payload: [String: Any] = [
+            "zone": zone,
+            "actorKind": actorKind,
+            "detailText": String(detailText.prefix(80)),
+            "coarseText": String(coarseText.prefix(24))
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: payload),
+              let req = try? makeRequest(path: "/api/v5/workbench/activity", method: "POST", body: body) else { return }
+        _ = try? await session.data(for: req)
+    }
+
+    func sendFamilyPoke(targetUserId: String, emoji: String) async {
+        guard isLoggedIn, let fam = activeFamily else { return }
+        let payload: [String: Any] = [
+            "targetUserId": targetUserId,
+            "emoji": String(emoji.prefix(24))
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: payload),
+              let req = try? makeRequest(path: "/api/v5/family/\(fam.id)/poke", method: "POST", body: body) else { return }
+        _ = try? await session.data(for: req)
     }
 
     func refreshMe() async {

@@ -582,11 +582,18 @@ class InkordRepository(val appContext: Context) {
     val wikiFilesDir: File = File(appContext.filesDir, "wiki_files").apply { mkdirs() }
 
     // Navigation & Global Sheets
+    var launchToPixelStudio by mutableStateOf(prefs.getBoolean("launch_to_pixel_studio", true))
+    var showPixelStudio by mutableStateOf(prefs.getBoolean("launch_to_pixel_studio", true))
     var selectedTab by mutableStateOf(InkTab.TODAY)
     var todaySubTab by mutableStateOf(0) // 0=概览, 1=提醒事项, 2=日历
     var showAccountCenter by mutableStateOf(false)
     var showGlobalSettings by mutableStateOf(false)
     var toastText by mutableStateOf<String?>(null)
+
+    fun saveLaunchPixelStudioPref(enabled: Boolean) {
+        launchToPixelStudio = enabled
+        prefs.edit().putBoolean("launch_to_pixel_studio", enabled).apply()
+    }
 
     // Ledger
     var selectedMonth by mutableStateOf(InkFmt.monthString())

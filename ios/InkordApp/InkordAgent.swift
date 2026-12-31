@@ -1269,6 +1269,10 @@ final class InkordAgentController: ObservableObject {
         }
 
         let displayPrompt = trimmed.isEmpty ? "请识别并分析这张图片的内容" : trimmed
+        PixelStudioEventBus.emit([
+            "type": "agent_thinking",
+            "text": "小墨思考中：\(String(displayPrompt.prefix(28)))"
+        ])
         let attachLabel: String? = imageData != nil ? "已附图片（支持看图与离线 OCR）" : nil
         messages.append(AgentChatMessage(
             id: UUID().uuidString, role: "user", text: displayPrompt,
@@ -1927,6 +1931,12 @@ final class InkordAgentController: ObservableObject {
     // MARK: - 100% Local + Web Tool Dispatcher
 
     func executeTool(name: String, args: [String: Any]) async -> (ok: Bool, json: String) {
+        let studioZone = PixelStudioZoneMapper.zone(forToolName: name)
+        PixelStudioEventBus.emit([
+            "type": "agent_tool",
+            "zone": studioZone,
+            "label": PixelStudioZoneMapper.toolDisplayLabel(name: name)
+        ])
         if name == "web_search" {
             let q = (args["query"] as? String) ?? ""
             let limit = (args["limit"] as? Int) ?? 5

@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>墨序像素工作室</title>
+<style>
+  :root {
+    --bg: #14110f;
+    --card: #1f1a16;
+    --card2: #2a231d;
+    --border: rgba(255, 232, 198, 0.14);
+    --fg: #f8f3ea;
+    --muted: #b8aa98;
+    --accent: #f59e0b;
+    --accent-fg: #1c1206;
+    --pill-bg: rgba(24, 18, 13, 0.84);
+    --pill-fg: #fff7e6;
+    --bubble-bg: #fffdf5;
+    --bubble-fg: #2b1908;
+    --bubble-bd: #854d0e;
+  }
+  html.theme-light {
+    --bg: #f6f1e8;
+    --card: #fffdf8;
+    --card2: #f2e8d9;
+    --border: rgba(120, 74, 34, 0.16);
+    --fg: #231912;
+    --muted: #766454;
+    --accent: #d97706;
+    --accent-fg: #ffffff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Noto Sans SC", sans-serif;
+    overflow: hidden; user-select: none; -webkit-user-select: none;
+  }
+  .app {
+    display: flex; flex-direction: column; width: 100%; height: 100%;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  /* Header */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 12px; background: var(--card); border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .tb-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .avatar-btn {
+    position: relative; width: 34px; height: 34px; border-radius: 50%; border: none;
+    background: var(--accent); color: var(--accent-fg); font-weight: 700; font-size: 14px;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer;
+  }
+  .sse-dot {
+    position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%;
+    background: #22c55e; border: 2px solid var(--card);
+  }
+  .sse-dot.offline { background: #94a3b8; }
+  .tb-meta { min-width: 0; }
+  .tb-title { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; line-height: 1.2; }
+  .badge-live {
+    font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 999px;
+    background: rgba(34, 197, 94, 0.18); color: #4ade80; letter-spacing: 0.3px;
+  }
+  .badge-live.offline { background: rgba(148,163,184,0.18); color: var(--muted); }
+  .tb-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .tb-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .btn-chip {
+    border: 1px solid var(--border); background: var(--card2); color: var(--fg);
+    border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .btn-primary {
+    border: none; background: var(--accent); color: var(--accent-fg);
+    border-radius: 10px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .btn-icon {
+    width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--card2); color: var(--fg); font-size: 15px;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+
+  /* Scrollable Main Area */
+  .main {
+    flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 10px 10px 12px; display: flex; flex-direction: column; gap: 10px;
+  }
+  /* Pixel Stage Card */
+  .stage-wrap {
+    position: relative; width: 100%; border-radius: 16px; overflow: hidden;
+    border: 1px solid var(--border); background: #1c1510;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.28); flex-shrink: 0;
+  }
+  .stage-inner {
+    position: relative; width: 100%; aspect-ratio: 480 / 336;
+  }
+  #studioCanvas {
+    width: 100%; height: 100%; display: block;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: -webkit-crisp-edges;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    cursor: pointer; touch-action: manipulation;
+  }
+  /* Retina Crisp DOM Overlay Layer (ZERO blurry pixel text!) */
+  .hd-overlay {
+    position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+  }
+  .hud-top {
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 6;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    pointer-events: none;
+  }
+  .hud-pill {
+    pointer-events: auto; display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 10px; border-radius: 999px; background: rgba(16, 12, 9, 0.72);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: #fff6e5; font-size: 11px; font-weight: 600;
+    border: 1px solid rgba(255, 226, 173, 0.22);
+  }
+  .time-group {
+    pointer-events: auto; display: inline-flex; align-items: center; gap: 2px;
+    padding: 2px; border-radius: 999px; background: rgba(16, 12, 9, 0.72);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 226, 173, 0.22);
+  }
+  .time-btn {
+    border: none; background: transparent; color: #f5e6cf; font-size: 11px; font-weight: 600;
+    padding: 2px 7px; border-radius: 999px; cursor: pointer;
+  }
+  .time-btn.active { background: #f59e0b; color: #1c1206; }
+
+  /* Crisp Workstation Labels */
+  .zone-tag {
+    position: absolute; transform: translate(-50%, -50%);
+    padding: 2px 6px; border-radius: 6px;
+    background: rgba(18, 13, 9, 0.74); color: #fef3c7;
+    border: 1px solid rgba(254, 243, 199, 0.24);
+    font-size: 10px; font-weight: 700; line-height: 1.25; white-space: nowrap;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.7);
+    z-index: 2;
+  }
+  /* Crisp Character Name Tags */
+  .actor-tag {
+    position: absolute; transform: translate(-50%, 0);
+    padding: 1px 6px; border-radius: 5px;
+    background: rgba(12, 10, 8, 0.82); color: #f8fafc;
+    font-size: 11px; font-weight: 700; line-height: 1.3; white-space: nowrap;
+    border: 1px solid rgba(255,255,255,0.16);
+    z-index: 3;
+  }
+  .actor-tag.xiaomo { color: #7dd3fc; border-color: rgba(125,211,252,0.45); }
+  .actor-tag.family { color: #fed7aa; border-color: rgba(253,186,116,0.45); }
+  .actor-tag.mcp { color: #bfdbfe; border-color: rgba(96,165,250,0.55); }
+
+  /* Crisp Speech / Thought Bubbles */
+  .actor-bubble {
+    position: absolute; transform: translate(-50%, -100%);
+    max-width: 170px; padding: 4px 8px; border-radius: 9px;
+    background: var(--bubble-bg); color: var(--bubble-fg);
+    border: 1.5px solid var(--bubble-bd);
+    font-size: 11px; font-weight: 700; line-height: 1.3;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.32);
+    z-index: 5;
+  }
+  .actor-bubble::after {
+    content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%);
+    border-left: 5px solid transparent; border-right: 5px solid transparent;
+    border-top: 5px solid var(--bubble-bg);
+  }
+  .float-label {
+    position: absolute; transform: translate(-50%, -50%);
+    font-size: 12px; font-weight: 800; white-space: nowrap;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 6px rgba(0,0,0,0.75);
+    z-index: 6;
+  }
+
+  /* Overlay Popover Card (Inspect / Streaming AI) */
+  .sheet-card {
+    position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 12;
+    border-radius: 14px; background: rgba(18, 14, 11, 0.92);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(251, 191, 36, 0.35); color: #fff8ec;
+    padding: 10px 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .sheet-card.hidden { display: none; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .sheet-title { font-size: 13px; font-weight: 700; color: #fde68a; display: flex; align-items: center; gap: 6px; }
+  .sheet-tag { font-size: 10px; padding: 1px 6px; border-radius: 999px; background: rgba(245,158,11,0.25); color: #fcd34d; }
+  .sheet-close { border: none; background: transparent; color: rgba(255,255,255,0.65); font-size: 15px; padding: 2px 6px; cursor: pointer; }
+  .sheet-body { font-size: 12px; line-height: 1.5; color: rgba(255,248,236,0.92); margin-top: 5px; max-height: 92px; overflow-y: auto; }
+  .sheet-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .sheet-btn {
+    border: none; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600;
+    background: rgba(255,255,255,0.14); color: #fff; cursor: pointer;
+  }
+  .sheet-btn.primary { background: #f59e0b; color: #1c1206; }
+
+  /* Quick Module Dock */
+  .dock {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; flex-shrink: 0;
+  }
+  .dock-btn {
+    border: 1px solid var(--border); background: var(--card); color: var(--fg);
+    border-radius: 12px; padding: 7px 4px; display: flex; flex-direction: column;
+    align-items: center; gap: 2px; cursor: pointer;
+  }
+  .dock-btn .em { font-size: 16px; line-height: 1.1; }
+  .dock-btn .lb { font-size: 11px; font-weight: 600; }
+  .dock-btn .sub { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+  /* Dispatch Card */
+  .dispatch-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 10px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+  }
+  .dispatch-row { display: flex; gap: 8px; }
+  .dispatch-input {
+    flex: 1; min-width: 0; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--fg); padding: 8px 10px; font-size: 13px;
+    outline: none;
+  }
+  .dispatch-input:focus { border-color: var(--accent); }
+  .dispatch-send {
+    border: none; border-radius: 10px; background: var(--accent); color: var(--accent-fg);
+    padding: 0 14px; font-size: 13px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+  }
+  .pills-row {
+    display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+  }
+  .pills-row::-webkit-scrollbar { display: none; }
+  .quick-pill {
+    border: 1px solid var(--border); background: var(--card2); color: var(--fg);
+    border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 600;
+    white-space: nowrap; cursor: pointer; flex-shrink: 0;
+  }
+
+  /* Compact Activity Feed */
+  .feed-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+    padding: 9px 11px; flex-shrink: 0;
+  }
+  .feed-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: var(--muted); margin-bottom: 6px;
+  }
+  .feed-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+  .feed-item {
+    display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 1.35;
+  }
+  .feed-time { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--muted); flex-shrink: 0; }
+  .feed-tag {
+    font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 5px;
+    background: var(--card2); color: var(--accent); flex-shrink: 0;
+  }
+  .feed-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Native-Aligned Top Bar -->
+  <header class="topbar">
+    <div class="tb-left">
+      <button id="btnAvatar" class="avatar-btn" aria-label="登录中心">
+        <span id="avatarChar">墨</span>
+        <span id="sseDot" class="sse-dot offline"></span>
+      </button>
+      <div class="tb-meta">
+        <div class="tb-title">
+          <span>墨序工作室</span>
+          <span id="liveBadge" class="badge-live offline">离线待机</span>
+        </div>
+        <div id="statusSub" class="tb-sub">小墨就绪 · 点工位直达模块，点小墨直接派活</div>
+      </div>
+    </div>
+    <div class="tb-right">
+      <button id="btnClassic" class="btn-primary">经典界面</button>
+      <button id="btnSettings" class="btn-icon" aria-label="全局设置">⚙️</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <!-- HD 480x336 Pixel World + Retina Vector Text Overlay -->
+    <section class="stage-wrap">
+      <div class="stage-inner">
+        <canvas id="studioCanvas" width="480" height="336"></canvas>
+
+        <!-- HUD Top Strip -->
+        <div class="hud-top">
+          <div class="hud-pill">
+            <span id="skyIcon">☀️</span>
+            <span id="clockText">--:--</span>
+            <span style="opacity:.45">·</span>
+            <span id="hudSummary">今日待办 0</span>
+          </div>
+          <div class="time-group">
+            <button data-time="auto" class="time-btn active">自动</button>
+            <button data-time="day" class="time-btn">白</button>
+            <button data-time="sunset" class="time-btn">昏</button>
+            <button data-time="night" class="time-btn">夜</button>
+          </div>
+        </div>
+
+        <!-- Crisp Retina Text Layer -->
+        <div id="hdOverlay" class="hd-overlay"></div>
+
+        <!-- Streaming AI Floating Bubble Card -->
+        <div id="aiStreamCard" class="sheet-card hidden">
+          <div class="sheet-head">
+            <div class="sheet-title">
+              <span>🤖 小墨实时汇报</span>
+              <span id="aiStreamTag" class="sheet-tag">思考中</span>
+            </div>
+            <div>
+              <button id="btnOpenChat" class="sheet-btn" style="padding:3px 8px;font-size:11px;margin-right:4px;">进入对话 →</button>
+              <button id="btnCloseStream" class="sheet-close">✕</button>
+            </div>
+          </div>
+          <div id="aiStreamBody" class="sheet-body"></div>
+        </div>
+
+        <!-- Interactive Inspect / Poke Card -->
+        <div id="inspectCard" class="sheet-card hidden">
+          <div class="sheet-head">
+            <div id="inspectTitle" class="sheet-title"></div>
+            <button id="btnCloseInspect" class="sheet-close">✕</button>
+          </div>
+          <div id="inspectDesc" class="sheet-body"></div>
+          <div id="inspectActions" class="sheet-actions"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5-Module Quick Dock (Live Synced Stats from Native App) -->
+    <section class="dock">
+      <button class="dock-btn" data-nav="today">
+        <span class="em">📅</span><span class="lb">今天</span><span id="statToday" class="sub">0 提醒</span>
+      </button>
+      <button class="dock-btn" data-nav="ledger">
+        <span class="em">💴</span><span class="lb">记账</span><span id="statLedger" class="sub">本月 ¥0</span>
+      </button>
+      <button class="dock-btn" data-nav="ai">
+        <span class="em">✨</span><span class="lb">AI</span><span id="statAi" class="sub">小墨就绪</span>
+      </button>
+      <button class="dock-btn" data-nav="wiki">
+        <span class="em">📚</span><span class="lb">知识库</span><span id="statWiki" class="sub">0 份文档</span>
+      </button>
+      <button class="dock-btn" data-nav="kitchen">
+        <span class="em">🍳</span><span class="lb">小厨房</span><span id="statKitchen" class="sub">0 道菜</span>
+      </button>
+    </section>
+
+    <!-- Lightweight Quick Dispatch Bar -->
+    <section class="dispatch-card">
+      <div class="dispatch-row">
+        <input id="dispatchInput" class="dispatch-input" type="text" placeholder="直接吩咐小墨（查手册 / 记账 / 提醒 / 今晚吃啥）…" />
+        <button id="btnSend" class="dispatch-send">派活</button>
+      </div>
+      <div class="pills-row">
+        <button class="quick-pill" data-prompt="帮我看看今天有什么提醒事项和日历安排">📋 查今日安排</button>
+        <button class="quick-pill" data-prompt="帮我统计一下本月各分类支出和剩余预算">🧮 查本月账单</button>
+        <button class="quick-pill" data-prompt="看看小厨房里有什么菜，推荐今晚吃什么">🍳 今晚吃啥</button>
+        <button class="quick-pill" data-prompt="列出我本地知识库里现有的文档清单">📚 查知识库</button>
+      </div>
+    </section>
+
+    <!-- Real-Time Studio Activity Strip -->
+    <section class="feed-card">
+      <div class="feed-head">
+        <span>📡 工作室实时动态</span>
+        <span id="familyOnlineLabel">家庭：单人模式</span>
+      </div>
+      <ul id="feedList" class="feed-list"></ul>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  // ===========================================================================
+  // HD 480x336 PIXEL ENGINE (20x14 tiles @ 24px) + RETINA DOM TEXT OVERLAY
+  // ===========================================================================
+  const W = 480, H = 336, TILE = 24, COLS = 20, ROWS = 14;
+  const canvas = document.getElementById('studioCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const hdOverlay = document.getElementById('hdOverlay');
+
+  // Native Bridge Helper (iOS WKWebView + Android WebView + Browser fallback)
+  function sendToNative(payload) {
+    try {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.inkordStudio) {
+        window.webkit.messageHandlers.inkordStudio.postMessage(payload);
+        return true;
+      }
+      if (window.InkordAndroidStudio && typeof window.InkordAndroidStudio.postMessage === 'function') {
+        window.InkordAndroidStudio.postMessage(JSON.stringify(payload));
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  // Walkable Grid (0 = walkable, 1 = obstacle)
+  const grid = Array.from({ length: ROWS }, (_, r) =>
+    Array.from({ length: COLS }, (_, c) => {
+      if (r <= 3 || r === 13 || c === 0 || c === 19) return 1;
+      if (r === 4 && c >= 1 && c <= 5) return 1;       // Bookshelf
+      if ((r === 4 || r === 5) && c >= 11 && c <= 15) return 1; // AI Desk
+      if (r === 4 && c >= 17 && c <= 18) return 1;     // MCP Tower
+      if (r >= 9 && r <= 11 && c >= 1 && c <= 5) return 1; // Ledger Desk
+      if (r >= 9 && r <= 11 && c >= 14 && c <= 18) return 1; // Kitchen Stove
+      if (r === 10 && c >= 8 && c <= 11) return 1;     // Coffee Table
+      return 0;
+    })
+  );
+  grid[6][0] = 0; // Studio front door
+
+  const ZONES = {
+    wiki: {
+      id: 'wiki', nav: 'wiki', tag: '📚 知识库', title: '📚 知识库书架区',
+      rect: [26, 30, 120, 82], tagPos: [86, 26], stand: { c: 3, r: 5 }, standAlt: { c: 4, r: 5 },
+      coarse: '正在看书学习', detail: '翻阅知识库文档'
+    },
+    reminders: {
+      id: 'reminders', nav: 'today', tag: '📋 日程提醒', title: '📋 提醒与行事历白板',
+      rect: [162, 24, 84, 68], tagPos: [204, 20], stand: { c: 8, r: 4 }, standAlt: { c: 9, r: 4 },
+      coarse: '正在整理日程', detail: '核对今日提醒与日历'
+    },
+    ai: {
+      id: 'ai', nav: 'ai', tag: '💻 AI 工位', title: '💻 墨序 AI 主工位',
+      rect: [264, 62, 118, 78], tagPos: [322, 54], stand: { c: 13, r: 6 }, standAlt: { c: 12, r: 6 },
+      coarse: '正在忙 AI 工作', detail: '与小墨 AI 对话中'
+    },
+    mcp: {
+      id: 'mcp', nav: 'ai', tag: '📡 MCP', title: '📡 信号塔 & 双向 MCP',
+      rect: [398, 28, 62, 92], tagPos: [428, 22], stand: { c: 16, r: 5 }, standAlt: { c: 16, r: 6 },
+      coarse: '正在联网同步', detail: '联网检索 / MCP 连接'
+    },
+    ledger: {
+      id: 'ledger', nav: 'ledger', tag: '🧮 记账桌', title: '🧮 多账本算盘桌',
+      rect: [26, 204, 120, 84], tagPos: [86, 200], stand: { c: 6, r: 10 }, standAlt: { c: 3, r: 8 },
+      coarse: '正在算账整理', detail: '查看账单与预算'
+    },
+    kitchen: {
+      id: 'kitchen', nav: 'kitchen', tag: '🍳 小厨房', title: '🍳 家庭小厨房灶台',
+      rect: [332, 198, 124, 92], tagPos: [394, 194], stand: { c: 13, r: 10 }, standAlt: { c: 15, r: 8 },
+      coarse: '正在小厨房忙活', detail: '查看小厨房菜单'
+    },
+    lounge: {
+      id: 'lounge', nav: 'today', tag: '', title: '☕ 咖啡休息角',
+      rect: [184, 222, 114, 66], tagPos: [240, 218], stand: { c: 9, r: 9 }, standAlt: { c: 10, r: 11 },
+      coarse: '休息喝咖啡中', detail: '休息喝咖啡中'
+    }
+  };
+
+  // App Live State synced from Native
+  const appState = {
+    userName: '我',
+    userInitial: '墨',
+    online: false,
+    todayTodoCount: 0,
+    todayBadge: '',
+    monthExpense: '¥0',
+    wikiCount: 0,
+    kitchenDishesCount: 0,
+    todayMealsText: '',
+    aiModelLabel: '小墨就绪',
+    familyName: '',
+    familyId: ''
+  };
+
+  let timeMode = 'auto';
+  let hoveredZone = null;
+  let doorOpen = 0, stoveFire = 0, mcpPulse = 0, wikiSpark = 0, ledgerCoins = 0, aiGlow = 0;
+  let particles = [];
+  let floatTexts = [];
+  let logs = [];
+  let running = true;
+  let frame = 0;
+  let lastTs = performance.now();
+
+  // Dynamic family actors map (userId -> actor)
+  const familyActors = new Map();
+
+  function makeActor(o) {
+    return {
+      id: o.id, userId: o.userId || '', name: o.name, kind: o.kind,
+      x: o.c * TILE + TILE / 2, y: o.r * TILE + TILE * 0.72,
+      path: [], speed: o.speed || 76, state: 'idle',
+      bubble: '', bubbleTimer: 0, accessory: o.accessory || null,
+      visible: o.visible !== false, idleTimer: 3 + Math.random() * 5,
+      onArrive: null, stepPhase: 0, shirtColor: o.shirtColor || '#e07a5f'
+    };
+  }
+
+  const coreActors = {
+    xiaomo: makeActor({ id: 'xiaomo', name: '小墨 AI', kind: 'xiaomo', c: 13, r: 6, speed: 92, accessory: 'coffee' }),
+    me: makeActor({ id: 'me', name: '我', kind: 'me', c: 9, r: 9, speed: 74 }),
+    mcp: makeActor({ id: 'mcp', name: 'Gemini MCP', kind: 'mcp', c: 0, r: 6, speed: 84, visible: false })
+  };
+
+  function allActors() {
+    return [coreActors.xiaomo, coreActors.me, coreActors.mcp, ...Array.from(familyActors.values())];
+  }
+
+  // A* Pathfinding
+  function findPath(sc, sr, gc, gr) {
+    sc = Math.max(0, Math.min(COLS - 1, sc)); sr = Math.max(0, Math.min(ROWS - 1, sr));
+    gc = Math.max(0, Math.min(COLS - 1, gc)); gr = Math.max(0, Math.min(ROWS - 1, gr));
+    if (sc === gc && sr === gr) return [];
+    const key = (c, r) => c + ',' + r;
+    const open = [{ c: sc, r: sr, g: 0, f: Math.abs(gc - sc) + Math.abs(gr - sr) }];
+    const came = new Map(), gScore = new Map([[key(sc, sr), 0]]);
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+    while (open.length) {
+      open.sort((a, b) => a.f - b.f);
+      const cur = open.shift();
+      if (cur.c === gc && cur.r === gr) {
+        const p = []; let k = key(gc, gr);
+        while (came.has(k)) { const [pc, pr] = k.split(',').map(Number); p.unshift({ c: pc, r: pr }); k = came.get(k); }
+        return p;
+      }
+      for (const [dc, dr] of dirs) {
+        const nc = cur.c + dc, nr = cur.r + dr;
+        if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS) continue;
+        if (grid[nr][nc] === 1 && !(nc === gc && nr === gr)) continue;
+        const nk = key(nc, nr), ng = cur.g + 1;
+        if (ng < (gScore.get(nk) ?? 9999)) {
+          came.set(nk, key(cur.c, cur.r)); gScore.set(nk, ng);
+          open.push({ c: nc, r: nr, g: ng, f: ng + Math.abs(gc - nc) + Math.abs(gr - nr) });
+        }
+      }
+    }
+    return [];
+  }
+
+  function moveActorTo(actor, c, r, onArrive) {
+    const sc = Math.floor(actor.x / TILE), sr = Math.floor((actor.y - 6) / TILE);
+    actor.path = findPath(sc, sr, c, r);
+    actor.onArrive = onArrive || null;
+    if (!actor.path.length && actor.onArrive) { const cb = actor.onArrive; actor.onArrive = null; cb(); }
+    else if (actor.path.length) actor.state = 'walking';
+  }
+
+  function setBubble(actor, txt, dur = 5.5) {
+    actor.bubble = txt || '';
+    actor.bubbleTimer = txt ? dur : 0;
+  }
+
+  function spawnParticles(x, y, type, count = 6) {
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: x + (Math.random() - 0.5) * 20, y: y + (Math.random() - 0.5) * 10,
+        vx: (Math.random() - 0.5) * 24, vy: -20 - Math.random() * 24,
+        life: 0.9 + Math.random() * 0.7, maxLife: 1.5, type
+      });
+    }
+  }
+
+  function spawnFloat(x, y, text, color = '#fde68a') {
+    floatTexts.push({ x, y, text, color, life: 2.3, maxLife: 2.3 });
+  }
+
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function pushLog(msg, tag = '墨序') {
+    const t = new Date().toTimeString().slice(0, 8);
+    logs.unshift({ t, tag, msg });
+    if (logs.length > 5) logs.pop();
+    const ul = document.getElementById('feedList');
+    ul.innerHTML = logs.map(l =>
+      `<li class="feed-item"><span class="feed-time">${l.t}</span><span class="feed-tag">${escapeHtml(l.tag)}</span><span class="feed-msg">${escapeHtml(l.msg)}</span></li>`
+    ).join('');
+  }
+
+  function getSkyPhase() {
+    const now = new Date();
+    const h = (now.getUTCHours() + 8) % 24;
+    const m = String(now.getUTCMinutes()).padStart(2, '0');
+    document.getElementById('clockText').textContent = String(h).padStart(2, '0') + ':' + m;
+    if (timeMode !== 'auto') return timeMode;
+    if (h >= 6 && h < 17) return 'day';
+    if (h >= 17 && h < 20) return 'sunset';
+    return 'night';
+  }
+
+  // ===========================================================================
+  // PIXEL ART RENDERING AT 480x336 (RICH 16/32-BIT WARM STUDIO DETAIL)
+  // ===========================================================================
+  function px(x, y, w, h, col) {
+    ctx.fillStyle = col;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  function drawWindow(wx, wy, ww, wh, phase) {
+    if (phase === 'day') {
+      px(wx, wy, ww, wh, '#60a5fa');
+      px(wx, wy + Math.floor(wh * 0.45), ww, wh - Math.floor(wh * 0.45), '#bae6fd');
+      for (let i = 0; i < ww; i += 8) {
+        const th = 8 + ((i * 5) % 8);
+        px(wx + i, wy + wh - th, 7, th, '#276749');
+        px(wx + i + 1, wy + wh - th - 3, 5, 3, '#38a169');
+      }
+      const cx = wx + ((Math.floor(frame / 14) + wx) % (ww + 20)) - 14;
+      px(cx, wy + 7, 15, 5, '#ffffff');
+      px(cx + 3, wy + 4, 9, 3, '#ffffff');
+    } else if (phase === 'sunset') {
+      px(wx, wy, ww, Math.floor(wh * 0.4), '#7e22ce');
+      px(wx, wy + Math.floor(wh * 0.4), ww, Math.floor(wh * 0.32), '#f97316');
+      px(wx, wy + Math.floor(wh * 0.72), ww, wh - Math.floor(wh * 0.72), '#fde047');
+      px(wx + ww - 20, wy + wh - 19, 12, 12, '#fef08a');
+      px(wx + ww - 18, wy + wh - 21, 8, 16, '#fef9c3');
+      for (let i = 0; i < ww; i += 8) px(wx + i, wy + wh - 7 - ((i * 3) % 6), 7, 10, '#3b1525');
+    } else {
+      px(wx, wy, ww, wh, '#0b1120');
+      px(wx, wy + wh - 14, ww, 14, '#1e293b');
+      const stars = [[8,7],[20,11],[34,6],[48,14],[14,20],[40,18],[56,9]];
+      stars.forEach(([sx, sy], idx) => {
+        if (sx < ww - 4 && sy < wh - 9) {
+          const on = ((Math.floor(frame / 20) + idx) % 3) !== 0;
+          px(wx + sx, wy + sy, 2, 2, on ? '#fef9c3' : '#475569');
+        }
+      });
+      px(wx + ww - 16, wy + 6, 8, 8, '#fef08a');
+      px(wx + ww - 13, wy + 6, 5, 5, '#0b1120');
+      for (let i = 0; i < ww; i += 8) px(wx + i, wy + wh - 6 - ((i * 5) % 6), 7, 9, '#090d16');
+    }
+    // Chunky oak window frame
+    px(wx - 3, wy - 3, ww + 6, 3, '#5c3a21');
+    px(wx - 3, wy + wh, ww + 6, 4, '#8c5a32');
+    px(wx - 3, wy, 3, wh, '#5c3a21');
+    px(wx + ww, wy, 3, wh, '#5c3a21');
+    px(wx + Math.floor(ww / 2) - 1, wy, 3, wh, '#7c4f2b');
+    px(wx, wy + Math.floor(wh / 2) - 1, ww, 3, '#7c4f2b');
+  }
+
+  function drawRoom(phase) {
+    // 1. Back Wall + Wainscot
+    px(0, 0, W, 94, '#ead7b9');
+    px(0, 0, W, 6, '#52321b');
+    px(0, 62, W, 32, '#b57e4a');
+    px(0, 60, W, 3, '#784a24');
+    for (let x = 0; x < W; x += 18) px(x, 63, 2, 30, '#9c6838');
+    px(0, 91, W, 5, '#52321b');
+
+    drawWindow(274, 15, 66, 39, phase);
+    drawWindow(354, 15, 34, 39, phase);
+
+    // 2. Honey-Oak Planks Floor
+    for (let y = 96; y < H; y += 12) {
+      const alt = ((y - 96) / 12) % 2 === 0;
+      px(0, y, W, 12, alt ? '#ca945b' : '#bf8850');
+      px(0, y + 11, W, 1, '#9d6838');
+      const off = alt ? 14 : 38;
+      for (let x = off; x < W; x += 54) px(x, y, 2, 12, '#a8723e');
+    }
+    px(0, 96, W, 6, 'rgba(38,20,8,0.22)');
+
+    // Warm sunbeam
+    if (phase === 'day' || phase === 'sunset') {
+      ctx.fillStyle = phase === 'day' ? 'rgba(254,249,195,0.13)' : 'rgba(251,146,60,0.17)';
+      ctx.beginPath();
+      ctx.moveTo(274, 96); ctx.lineTo(340, 96); ctx.lineTo(316, 178); ctx.lineTo(250, 178);
+      ctx.closePath(); ctx.fill();
+    }
+
+    // 3. Kitchen Stone Tiles (bottom-right)
+    for (let ty = 198; ty < 318; ty += 18) {
+      for (let tx = 324; tx < 468; tx += 18) {
+        const chk = (((tx - 324) / 18) + ((ty - 198) / 18)) % 2 === 0;
+        px(tx, ty, 18, 18, chk ? '#ddd0bb' : '#cdc0a7');
+      }
+    }
+    px(322, 196, 148, 2, '#856544');
+    px(322, 196, 2, 122, '#856544');
+
+    // 4. Woven Terracotta Rug (Center Lounge)
+    px(184, 218, 112, 70, '#96382d');
+    px(189, 223, 102, 60, '#c85a48');
+    px(194, 228, 92, 50, '#e8bc82');
+    px(199, 233, 82, 40, '#d69d6d');
+    for (let ry = 222; ry < 284; ry += 6) {
+      px(180, ry, 4, 3, '#f5deb3');
+      px(296, ry, 4, 3, '#f5deb3');
+    }
+
+    // 5. Studio Door (Left Wall)
+    px(0, 124, 12, 56, '#52321b');
+    if (doorOpen > 0.05) {
+      px(0, 130, 9, 44, '#fef08a');
+      px(9, 130, Math.round(20 * doorOpen), 6, '#7c4f2b');
+    } else {
+      px(2, 130, 9, 44, '#7c4f2b');
+      px(8, 150, 3, 3, '#fbbf24');
+    }
+    px(16, 138, 22, 30, '#8b5424');
+    px(19, 141, 16, 24, '#b3753d');
+
+    // 6. Bookshelf (Wiki)
+    px(28, 34, 114, 78, '#4e2f19');
+    px(31, 37, 108, 72, '#7b4e2a');
+    const bCols = ['#dc2626','#2563eb','#16a34a','#d97706','#9333ea','#0891b2','#e11d48','#ca8a04'];
+    for (let row = 0; row < 3; row++) {
+      const sy = 42 + row * 21;
+      px(34, sy, 102, 17, '#382010');
+      for (let bx = 37; bx < 130; bx += 7) {
+        const bh = 12 + ((bx + row * 3) % 4);
+        px(bx, sy + (17 - bh), 6, bh, bCols[(bx + row * 5) % bCols.length]);
+        px(bx, sy + (17 - bh), 6, 2, 'rgba(255,255,255,0.28)');
+      }
+      px(31, sy + 17, 108, 4, '#925f36');
+    }
+    if (wikiSpark > 0) {
+      px(72, 26, 26, 5, `rgba(250,204,21,${0.4 + 0.4 * Math.sin(frame * 0.25)})`);
+    }
+
+    // 7. Whiteboard & Calendar (Reminders)
+    px(164, 28, 80, 54, '#7a4d2a');
+    px(168, 32, 72, 46, '#f8fafc');
+    px(168, 32, 72, 9, '#334155');
+    px(173, 35, 24, 3, '#f8fafc');
+    px(173, 45, 16, 13, '#fef08a'); px(176, 49, 10, 2, '#a16207'); px(176, 53, 8, 2, '#a16207');
+    px(193, 45, 16, 13, '#bbf7d0'); px(196, 49, 4, 4, '#15803d'); px(201, 52, 5, 2, '#15803d');
+    px(213, 45, 22, 13, '#fee2e2'); px(216, 48, 6, 6, '#ef4444'); px(225, 48, 6, 6, '#f59e0b');
+    for (let d = 0; d < 7; d++) px(174 + d * 9, 64, 6, 6, d === 2 ? '#3b82f6' : '#cbd5e1');
+
+    // 8. AI Main Desk + Dual Monitor + Brass Lamp
+    px(266, 82, 114, 52, '#633c1e');
+    px(266, 76, 114, 36, '#9b6639');
+    px(268, 78, 110, 3, '#bc814f');
+    px(308, 130, 26, 14, '#374151'); px(311, 127, 20, 7, '#4b5563');
+    // Monitor
+    px(294, 60, 44, 28, '#1e293b');
+    px(297, 63, 38, 20, aiGlow > 0 ? '#0d3145' : '#0f172a');
+    px(313, 88, 6, 5, '#475569'); px(307, 93, 18, 3, '#334155');
+    for (let ln = 0; ln < 4; ln++) {
+      const lw = 10 + ((ln * 7 + Math.floor(frame / 6)) % 22);
+      px(300, 66 + ln * 4, lw, 2, aiGlow > 0 ? (ln % 2 ? '#38bdf8' : '#fbbf24') : '#22c55e');
+    }
+    px(301, 98, 28, 6, '#334155'); px(334, 100, 5, 4, '#64748b');
+    // Brass Desk Lamp
+    px(274, 91, 10, 4, '#b45309'); px(278, 77, 3, 14, '#d97706');
+    px(273, 70, 13, 8, '#f59e0b'); px(275, 77, 9, 3, '#fef08a');
+    // Potted succulent
+    px(355, 84, 11, 9, '#c2410c'); px(357, 78, 7, 6, '#22c55e'); px(359, 75, 4, 3, '#4ade80');
+
+    // 9. Server Rack & Signal Tower (MCP)
+    px(404, 40, 46, 72, '#1e293b');
+    px(407, 43, 40, 66, '#334155');
+    for (let u = 0; u < 4; u++) {
+      const uy = 48 + u * 15;
+      px(410, uy, 34, 11, '#0f172a');
+      const on = ((Math.floor(frame / 10) + u) % 2) === 0;
+      px(413, uy + 4, 3, 3, on ? '#22c55e' : '#14532d');
+      px(419, uy + 4, 3, 3, mcpPulse > 0 ? '#38bdf8' : '#0284c7');
+      px(427, uy + 5, 13, 2, '#475569');
+    }
+    px(426, 16, 3, 24, '#94a3b8');
+    px(423, 13, 9, 6, mcpPulse > 0 ? '#38bdf8' : '#f59e0b');
+    if (mcpPulse > 0) {
+      const r = ((frame * 2.0) % 34) + 6;
+      ctx.strokeStyle = `rgba(56, 189, 248, ${Math.max(0, 1 - r / 40)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(427, 16, r, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // 10. Ledger Desk (bottom left)
+    px(28, 220, 114, 62, '#633c1e');
+    px(28, 214, 114, 38, '#9c663b');
+    px(30, 216, 110, 3, '#be8352');
+    // Open Ledger Book
+    px(40, 223, 34, 22, '#fef3c7'); px(56, 223, 3, 22, '#d97706');
+    px(43, 228, 10, 2, '#92400e'); px(43, 233, 10, 2, '#92400e'); px(43, 238, 8, 2, '#dc2626');
+    px(62, 228, 9, 2, '#15803d'); px(62, 233, 9, 2, '#92400e');
+    // Abacus
+    px(82, 224, 28, 18, '#78350f'); px(85, 227, 22, 12, '#451a03');
+    for (let ay = 229; ay <= 237; ay += 3) {
+      px(85, ay, 22, 1, '#b45309');
+      px(87 + ((ay * 3 + (ledgerCoins > 0 ? frame : 0)) % 13), ay - 1, 5, 3, '#fbbf24');
+    }
+    // Piggy Bank
+    px(118, 226, 15, 15, '#f472b6'); px(121, 223, 9, 3, '#fbbf24'); px(123, 231, 3, 3, '#1f2937');
+
+    // 11. Kitchen Stove & Counter (bottom right)
+    px(338, 214, 116, 68, '#7c5333');
+    px(338, 208, 116, 36, '#f1ece1');
+    px(338, 242, 116, 3, '#c8b8a2');
+    // Gas Burner + Wok
+    px(354, 214, 34, 24, '#334155');
+    px(359, 217, 24, 18, '#1e293b');
+    if (stoveFire > 0) {
+      const fl = Math.sin(frame * 0.6) > 0;
+      px(362, 231, 18, 4, fl ? '#f97316' : '#ef4444');
+      px(365, 229, 12, 3, '#fde047');
+      px(365, 222, 12, 6, '#22c55e'); px(368, 220, 6, 4, '#ef4444');
+    }
+    // Dish Plate
+    px(402, 216, 26, 18, '#ffffff'); px(406, 219, 18, 12, '#fde68a');
+    if (appState.kitchenDishesCount > 0 || stoveFire > 0) {
+      px(409, 221, 6, 6, '#ef4444'); px(415, 222, 6, 6, '#facc15'); px(412, 219, 5, 3, '#22c55e');
+    }
+    px(346, 250, 44, 26, '#9a6b43'); px(400, 250, 44, 26, '#9a6b43');
+    px(384, 261, 3, 5, '#fbbf24'); px(406, 261, 3, 5, '#fbbf24');
+
+    // 12. Coffee Table & Plant
+    px(206, 240, 68, 28, '#633c1e');
+    px(206, 236, 68, 21, '#8f5a30');
+    px(209, 238, 62, 3, '#b27444');
+    px(218, 242, 8, 8, '#ffffff'); px(220, 244, 4, 3, '#78350f');
+    px(252, 243, 8, 8, '#fef3c7'); px(254, 245, 4, 3, '#92400e');
+    const stY = 234 - (Math.floor(frame / 14) % 6);
+    px(221, stY, 2, 3, 'rgba(255,255,255,0.55)');
+    px(255, stY - 2, 2, 3, 'rgba(255,255,255,0.55)');
+    // Monstera plant
+    px(160, 252, 16, 16, '#b45309');
+    px(157, 242, 22, 11, '#15803d');
+    px(162, 235, 12, 9, '#22c55e');
+
+    if (hoveredZone && ZONES[hoveredZone]) {
+      const [rx, ry, rw, rh] = ZONES[hoveredZone].rect;
+      ctx.strokeStyle = 'rgba(253,224,71,0.9)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+    }
+  }
+
+  function drawActor(a) {
+    if (!a.visible) return;
+    const bob = a.state === 'walking' ? Math.abs(Math.sin(a.stepPhase)) * 3 : (a.kind === 'xiaomo' ? Math.sin(frame * 0.1) * 1.8 : 0);
+    const x = Math.round(a.x), y = Math.round(a.y - bob);
+
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.beginPath();
+    ctx.ellipse(x, Math.round(a.y + 3), 9, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (a.kind === 'xiaomo') {
+      // HD Ink-Black Pixel Robot / Spirit ("小墨")
+      px(x - 1, y - 32, 3, 6, '#64748b');
+      px(x - 3, y - 35, 7, 4, aiGlow > 0 ? '#fbbf24' : '#38bdf8');
+      px(x - 9, y - 26, 18, 17, '#0f172a');
+      px(x - 8, y - 28, 16, 20, '#1e293b');
+      px(x - 8, y - 26, 16, 3, '#334155');
+      // Amber Headphones
+      px(x - 12, y - 23, 3, 9, '#f59e0b');
+      px(x + 9, y - 23, 3, 9, '#f59e0b');
+      // Visor + Expressive Blinking Eyes
+      px(x - 6, y - 22, 12, 9, '#060911');
+      const blink = (frame % 160) > 154;
+      const eCol = aiGlow > 0 ? '#fbbf24' : '#38bdf8';
+      if (!blink) {
+        px(x - 5, y - 19, 3, 4, eCol); px(x + 2, y - 19, 3, 4, eCol);
+        px(x - 4, y - 19, 1, 1, '#ffffff'); px(x + 3, y - 19, 1, 1, '#ffffff');
+      } else {
+        px(x - 5, y - 17, 3, 1.5, eCol); px(x + 2, y - 17, 3, 1.5, eCol);
+      }
+      // Body cloak + feet
+      px(x - 6, y - 9, 12, 7, '#0f172a');
+      const leg = a.state === 'walking' ? Math.round(Math.sin(a.stepPhase) * 2.5) : 0;
+      px(x - 5, y - 2 + leg, 3, 4, '#475569');
+      px(x + 2, y - 2 - leg, 3, 4, '#475569');
+      // Accessories
+      if (a.accessory === 'chef') {
+        px(x - 8, y - 34, 16, 5, '#ffffff');
+        px(x - 9, y - 40, 18, 6, '#f8fafc');
+        px(x - 6, y - 42, 12, 3, '#ffffff');
+      } else if (a.accessory === 'book') {
+        px(x + 8, y - 16, 9, 8, '#fef3c7'); px(x + 12, y - 16, 2, 8, '#b45309');
+      } else if (a.accessory === 'abacus') {
+        px(x + 8, y - 14, 8, 6, '#fbbf24');
+      } else if (a.accessory === 'coffee') {
+        px(x + 8, y - 14, 6, 6, '#ffffff'); px(x + 9, y - 12, 4, 2, '#78350f');
+      }
+    } else if (a.kind === 'me' || a.kind === 'family') {
+      const isMe = a.kind === 'me';
+      const hair = isMe ? '#1f2937' : '#5c2d0c';
+      const shirt = isMe ? '#334155' : (a.shirtColor || '#e07a5f');
+      const accent = isMe ? '#38bdf8' : '#fef3c7';
+      const pants = isMe ? '#1e293b' : '#3d405b';
+      px(x - 8, y - 31, 16, 8, hair);
+      if (!isMe) { px(x - 9, y - 26, 3, 9, hair); px(x + 6, y - 26, 3, 9, hair); }
+      px(x - 6, y - 24, 12, 9, '#fcd5b5');
+      const blink = ((frame + (isMe ? 0 : 75)) % 180) > 175;
+      if (!blink) { px(x - 4, y - 21, 2, 3, '#1e293b'); px(x + 2, y - 21, 2, 3, '#1e293b'); }
+      px(x - 8, y - 15, 16, 11, shirt);
+      px(x - 3, y - 15, 6, 3, accent);
+      px(x - 10, y - 14, 2, 8, shirt); px(x + 8, y - 14, 2, 8, shirt);
+      const leg = a.state === 'walking' ? Math.round(Math.sin(a.stepPhase) * 2.5) : 0;
+      px(x - 5, y - 4 + leg, 4, 6, pants); px(x + 1, y - 4 - leg, 4, 6, pants);
+    } else if (a.kind === 'mcp') {
+      const fy = y - 3 - Math.sin(frame * 0.18) * 3;
+      px(x - 8, fy - 22, 16, 16, '#2563eb');
+      px(x - 6, fy - 24, 12, 20, '#3b82f6');
+      px(x - 2, fy - 20, 4, 10, '#ffffff');
+      px(x - 5, fy - 17, 10, 4, '#ffffff');
+    }
+  }
+
+  function drawEffectsAndLighting(phase) {
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      if (p.type === 'steam') px(p.x, p.y, 4, 4, '#ffffff');
+      else if (p.type === 'coin') { px(p.x, p.y, 5, 5, '#fbbf24'); px(p.x + 1, p.y + 1, 2, 2, '#fef08a'); }
+      else if (p.type === 'spark') px(p.x, p.y, 3, 3, '#38bdf8');
+      else if (p.type === 'heart') {
+        px(p.x - 2, p.y, 3, 3, '#fb7185'); px(p.x + 2, p.y, 3, 3, '#fb7185'); px(p.x, p.y + 3, 3, 3, '#f43f5e');
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    if (phase === 'night') {
+      ctx.fillStyle = 'rgba(12, 20, 44, 0.42)';
+      ctx.fillRect(0, 0, W, H);
+      const g1 = ctx.createRadialGradient(280, 82, 4, 280, 82, 74);
+      g1.addColorStop(0, 'rgba(253,224,71,0.36)'); g1.addColorStop(1, 'rgba(253,224,71,0)');
+      ctx.fillStyle = g1; ctx.fillRect(195, 8, 170, 150);
+      if (stoveFire > 0) {
+        const g2 = ctx.createRadialGradient(371, 226, 4, 371, 226, 66);
+        g2.addColorStop(0, 'rgba(251,146,60,0.38)'); g2.addColorStop(1, 'rgba(251,146,60,0)');
+        ctx.fillStyle = g2; ctx.fillRect(300, 155, 145, 140);
+      }
+    } else if (phase === 'sunset') {
+      ctx.fillStyle = 'rgba(234,88,12,0.08)';
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  // Sync Crisp Retina DOM Overlay Elements (updated cleanly every ~3 frames or when changed)
+  function syncRetinaOverlay() {
+    const htmlParts = [];
+    // Workstation crisp labels
+    for (const z of Object.values(ZONES)) {
+      if (!z.tag) continue;
+      const lx = (z.tagPos[0] / W) * 100;
+      const ly = (z.tagPos[1] / H) * 100;
+      htmlParts.push(`<div class="zone-tag" style="left:${lx.toFixed(2)}%;top:${ly.toFixed(2)}%">${z.tag}</div>`);
+    }
+    // Actor name tags + speech bubbles
+    for (const a of allActors()) {
+      if (!a.visible) continue;
+      const ax = Math.max(8, Math.min(92, (a.x / W) * 100));
+      const ayTag = Math.min(95, ((a.y + 7) / H) * 100);
+      htmlParts.push(`<div class="actor-tag ${a.kind}" style="left:${ax.toFixed(2)}%;top:${ayTag.toFixed(2)}%">${escapeHtml(a.name)}</div>`);
+      if (a.bubbleTimer > 0 && a.bubble) {
+        const ayBub = Math.max(15, ((a.y - 40) / H) * 100);
+        htmlParts.push(`<div class="actor-bubble" style="left:${ax.toFixed(2)}%;top:${ayBub.toFixed(2)}%">${escapeHtml(a.bubble)}</div>`);
+      }
+    }
+    // Floating reaction texts
+    for (const ft of floatTexts) {
+      const fx = Math.max(8, Math.min(92, (ft.x / W) * 100));
+      const fy = Math.max(10, Math.min(92, (ft.y / H) * 100));
+      const op = Math.max(0, ft.life / ft.maxLife).toFixed(2);
+      htmlParts.push(`<div class="float-label" style="left:${fx.toFixed(2)}%;top:${fy.toFixed(2)}%;color:${ft.color};opacity:${op}">${escapeHtml(ft.text)}</div>`);
+    }
+    hdOverlay.innerHTML = htmlParts.join('');
+  }
+
+  function update(dt) {
+    frame++;
+    if (doorOpen > 0) doorOpen = Math.max(0, doorOpen - dt * 0.6);
+    if (stoveFire > 0) { stoveFire = Math.max(0, stoveFire - dt); if (frame % 7 === 0) spawnParticles(371, 214, 'steam', 1); }
+    if (mcpPulse > 0) mcpPulse = Math.max(0, mcpPulse - dt);
+    if (wikiSpark > 0) { wikiSpark = Math.max(0, wikiSpark - dt); if (frame % 9 === 0) spawnParticles(84, 72, 'spark', 1); }
+    if (ledgerCoins > 0) { ledgerCoins = Math.max(0, ledgerCoins - dt); if (frame % 9 === 0) spawnParticles(92, 218, 'coin', 1); }
+    if (aiGlow > 0) aiGlow = Math.max(0, aiGlow - dt);
+
+    for (const a of allActors()) {
+      if (!a.visible) continue;
+      if (a.bubbleTimer > 0) a.bubbleTimer = Math.max(0, a.bubbleTimer - dt);
+      if (a.path.length > 0) {
+        const next = a.path[0];
+        const tx = next.c * TILE + TILE / 2, ty = next.r * TILE + TILE * 0.72;
+        const dx = tx - a.x, dy = ty - a.y, dist = Math.hypot(dx, dy);
+        const step = a.speed * dt;
+        a.stepPhase += dt * 11;
+        if (dist <= step) {
+          a.x = tx; a.y = ty; a.path.shift();
+          if (!a.path.length) {
+            a.state = 'idle';
+            if (a.onArrive) { const cb = a.onArrive; a.onArrive = null; cb(); }
+          }
+        } else {
+          a.x += (dx / dist) * step; a.y += (dy / dist) * step;
+        }
+      } else if (a.state === 'idle' && (a.kind === 'xiaomo' || a.kind === 'family')) {
+        a.idleTimer -= dt;
+        if (a.idleTimer <= 0) {
+          a.idleTimer = 7 + Math.random() * 8;
+          if (a.kind === 'xiaomo' && a.bubbleTimer <= 0) {
+            const spots = [ZONES.lounge.stand, ZONES.ai.stand, ZONES.reminders.stand];
+            const pick = spots[Math.floor(Math.random() * spots.length)];
+            a.accessory = pick === ZONES.lounge.stand ? 'coffee' : null;
+            moveActorTo(a, pick.c, pick.r);
+          } else if (a.kind === 'family' && a.bubbleTimer <= 0) {
+            const spots = [ZONES.lounge.standAlt, { c: 11, r: 9 }, { c: 8, r: 11 }];
+            const pick = spots[Math.floor(Math.random() * spots.length)];
+            moveActorTo(a, pick.c, pick.r);
+          }
+        }
+      }
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      const ft = floatTexts[i]; ft.y -= 14 * dt; ft.life -= dt;
+      if (ft.life <= 0) floatTexts.splice(i, 1);
+    }
+  }
+
+  function render() {
+    const phase = getSkyPhase();
+    document.getElementById('skyIcon').textContent = phase === 'day' ? '☀️' : (phase === 'sunset' ? '🌇' : '🌙');
+    drawRoom(phase);
+    const sorted = allActors().sort((a, b) => a.y - b.y);
+    sorted.forEach(drawActor);
+    drawEffectsAndLighting(phase);
+    if (frame % 3 === 0) syncRetinaOverlay();
+  }
+
+  function loop(ts) {
+    if (!running) return;
+    const dt = Math.min(0.05, (ts - lastTs) / 1000);
+    lastTs = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    setPaused(document.hidden);
+  });
+
+  function setPaused(p) {
+    running = !p;
+    if (running) { lastTs = performance.now(); requestAnimationFrame(loop); }
+  }
+
+  // ===========================================================================
+  // EVENT HANDLERS & NATIVE BRIDGE API (window.InkordStudioBridge)
+  // ===========================================================================
+  function setStatus(s) { document.getElementById('statusSub').textContent = s; }
+
+  function showStreamCard(tag, text) {
+    document.getElementById('inspectCard').classList.add('hidden');
+    document.getElementById('aiStreamCard').classList.remove('hidden');
+    document.getElementById('aiStreamTag').textContent = tag;
+    document.getElementById('aiStreamBody').textContent = text;
+  }
+
+  function showInspect(title, desc, buttons) {
+    document.getElementById('aiStreamCard').classList.add('hidden');
+    const c = document.getElementById('inspectCard');
+    document.getElementById('inspectTitle').textContent = title;
+    document.getElementById('inspectDesc').textContent = desc;
+    const box = document.getElementById('inspectActions');
+    box.innerHTML = '';
+    buttons.forEach(b => {
+      const btn = document.createElement('button');
+      btn.className = 'sheet-btn' + (b.primary ? ' primary' : '');
+      btn.textContent = b.label;
+      btn.onclick = b.onClick;
+      box.appendChild(btn);
+    });
+    c.classList.remove('hidden');
+  }
+
+  function updateFamilyLabel() {
+    const cnt = familyActors.size;
+    document.getElementById('familyOnlineLabel').textContent =
+      cnt > 0 ? `家庭在线：${cnt} 位成员` : (appState.familyName ? `家庭「${appState.familyName}」暂无他人在线` : '单人模式');
+  }
+
+  function ensureFamilyActor(userId, displayName, zoneId) {
+    if (!userId) return null;
+    if (familyActors.has(userId)) {
+      const ex = familyActors.get(userId);
+      if (displayName) ex.name = displayName;
+      ex.visible = true;
+      return ex;
+    }
+    const palette = ['#e07a5f', '#2a9d8f', '#8b5cf6', '#ec4899'];
+    const a = makeActor({
+      id: 'fam_' + userId, userId, name: displayName || '家人', kind: 'family',
+      c: 0, r: 6, speed: 68, shirtColor: palette[familyActors.size % palette.length]
+    });
+    familyActors.set(userId, a);
+    doorOpen = 1;
+    const z = ZONES[zoneId] || ZONES.lounge;
+    moveActorTo(a, z.standAlt.c, z.standAlt.r);
+    updateFamilyLabel();
+    return a;
+  }
+
+  function removeFamilyActor(userId) {
+    const a = familyActors.get(userId);
+    if (!a) return;
+    setBubble(a, '先忙去啦 👋', 2.5);
+    moveActorTo(a, 0, 6, () => {
+      doorOpen = 1;
+      familyActors.delete(userId);
+      updateFamilyLabel();
+      syncRetinaOverlay();
+    });
+  }
+
+  function handleStudioEvent(evt) {
+    if (!evt || typeof evt !== 'object') return;
+    const type = evt.type || '';
+    if (type === 'agent_thinking') {
+      aiGlow = 6;
+      setStatus('小墨正在深度思考…');
+      moveActorTo(coreActors.xiaomo, ZONES.ai.stand.c, ZONES.ai.stand.r, () => {
+        coreActors.xiaomo.accessory = 'think';
+        setBubble(coreActors.xiaomo, evt.text || '深度思考中…', 6);
+      });
+      showStreamCard('思考中', evt.text || '小墨正在整理思路并调取工具…');
+      pushLog(evt.text || '小墨开始深度思考', 'AI');
+    } else if (type === 'agent_tool') {
+      const z = ZONES[evt.zone] || ZONES.ai;
+      const accMap = { wiki: 'book', ledger: 'abacus', kitchen: 'chef', ai: 'think', mcp: 'think', reminders: null };
+      setStatus(`小墨执行中：${evt.label || z.title}`);
+      moveActorTo(coreActors.xiaomo, z.stand.c, z.stand.r, () => {
+        coreActors.xiaomo.accessory = accMap[z.id] || null;
+        setBubble(coreActors.xiaomo, evt.label || z.detail, 6);
+        if (z.id === 'wiki') wikiSpark = 4;
+        if (z.id === 'ledger') { ledgerCoins = 4; spawnFloat(88, 206, evt.floatText || '记账同步', '#fde047'); }
+        if (z.id === 'kitchen') { stoveFire = 5.5; spawnFloat(371, 200, '🔥 开火烹饪', '#fb923c'); }
+        if (z.id === 'mcp') mcpPulse = 4.5;
+        if (z.id === 'ai') aiGlow = 5;
+      });
+      pushLog(evt.label || `调用工具 (${z.tag})`, '工具');
+    } else if (type === 'agent_stream') {
+      showStreamCard(evt.done ? '已完成' : '流式回复中', evt.text || '');
+      if (evt.done) {
+        setStatus('小墨已完成本次任务');
+        spawnParticles(coreActors.xiaomo.x, coreActors.xiaomo.y - 22, 'spark', 6);
+      }
+    } else if (type === 'workbench_presence') {
+      const selfUid = appState.selfUserId || '';
+      if (evt.mode === 'snapshot' && Array.isArray(evt.members)) {
+        const alive = new Set();
+        evt.members.forEach(m => {
+          if (!m.userId || m.userId === selfUid) return;
+          alive.add(m.userId);
+          const a = ensureFamilyActor(m.userId, m.displayName, m.zone);
+          if (a && m.coarseText) setBubble(a, m.coarseText, 4);
+        });
+        for (const uid of Array.from(familyActors.keys())) {
+          if (!alive.has(uid)) removeFamilyActor(uid);
+        }
+      } else if (evt.userId && evt.userId !== selfUid) {
+        if (evt.online) {
+          const a = ensureFamilyActor(evt.userId, evt.displayName, evt.zone);
+          if (a) setBubble(a, '上线啦 👋', 4);
+          pushLog(`${evt.displayName || '家人'} 进入工作室`, '家人');
+        } else {
+          removeFamilyActor(evt.userId);
+          pushLog(`${evt.displayName || '家人'} 已离线`, '家人');
+        }
+      }
+    } else if (type === 'workbench_event') {
+      const z = ZONES[evt.zone] || ZONES.lounge;
+      if (evt.actorKind === 'mcp') {
+        doorOpen = 1; mcpPulse = 6;
+        coreActors.mcp.visible = true;
+        coreActors.mcp.x = 10; coreActors.mcp.y = 6 * TILE + 16;
+        setBubble(coreActors.mcp, evt.detailText || '外部 MCP 来访', 5.5);
+        moveActorTo(coreActors.mcp, ZONES.mcp.stand.c, ZONES.mcp.stand.r, () => {
+          spawnParticles(420, 56, 'spark', 8);
+          setTimeout(() => {
+            moveActorTo(coreActors.mcp, 0, 6, () => { doorOpen = 1; coreActors.mcp.visible = false; syncRetinaOverlay(); });
+          }, 3200);
+        });
+        pushLog(evt.detailText || '外部 MCP 访客查询', 'MCP');
+      } else if (evt.actorKind === 'family' && evt.userId) {
+        const fa = ensureFamilyActor(evt.userId, evt.displayName, evt.zone);
+        if (fa) {
+          moveActorTo(fa, z.standAlt.c, z.standAlt.r, () => {
+            setBubble(fa, evt.coarseText || z.coarse, 5.5);
+            if (z.id === 'kitchen') stoveFire = 4;
+            if (z.id === 'ledger') ledgerCoins = 3.5;
+          });
+        }
+        pushLog(`${evt.displayName || '家人'}：${evt.coarseText || z.coarse}`, '家人');
+      } else {
+        const txt = evt.detailText || evt.coarseText || z.detail;
+        moveActorTo(coreActors.me, z.standAlt.c, z.standAlt.r, () => setBubble(coreActors.me, txt, 5));
+        pushLog(txt, '同步');
+      }
+    } else if (type === 'family_poke') {
+      const target = (evt.fromUserId && familyActors.get(evt.fromUserId)) || coreActors.me;
+      spawnParticles(target.x, target.y - 24, 'heart', 9);
+      spawnFloat(target.x, target.y - 36, `${evt.fromName || '家人'} ${evt.emoji || '👋'}`, '#fda4af');
+      setBubble(target, evt.emoji || '👋 拍了拍你', 4.5);
+      pushLog(`${evt.fromName || '家人'} 发来互动：${evt.emoji || '👋'}`, '互动');
+    } else if (type === 'family_update') {
+      const kind = evt.kind || '';
+      if (kind === 'kitchen') {
+        stoveFire = 5.5;
+        moveActorTo(coreActors.xiaomo, ZONES.kitchen.stand.c, ZONES.kitchen.stand.r, () => {
+          coreActors.xiaomo.accessory = 'chef';
+          setBubble(coreActors.xiaomo, evt.summary || '小厨房同步更新！', 5);
+        });
+      } else if (kind === 'books') {
+        ledgerCoins = 4;
+        moveActorTo(coreActors.xiaomo, ZONES.ledger.stand.c, ZONES.ledger.stand.r, () => {
+          coreActors.xiaomo.accessory = 'abacus';
+          setBubble(coreActors.xiaomo, evt.summary || '共享账本更新！', 5);
+        });
+      }
+      pushLog(evt.summary || '家庭共享数据已实时同步', '家庭');
+    }
+    syncRetinaOverlay();
+  }
+
+  function applyState(st) {
+    if (!st || typeof st !== 'object') return;
+    Object.assign(appState, st);
+    if (st.isDark === false) document.documentElement.classList.add('theme-light');
+    else if (st.isDark === true) document.documentElement.classList.remove('theme-light');
+
+    document.getElementById('avatarChar').textContent = (appState.userInitial || appState.userName || '墨').slice(0, 1).toUpperCase();
+    coreActors.me.name = appState.userName || '我';
+    const dot = document.getElementById('sseDot');
+    const lb = document.getElementById('liveBadge');
+    if (appState.online) {
+      dot.classList.remove('offline'); lb.classList.remove('offline'); lb.textContent = 'LIVE · SSE';
+    } else {
+      dot.classList.add('offline'); lb.classList.add('offline'); lb.textContent = '本地模式';
+    }
+    const badgePart = appState.todayBadge ? ` · ${appState.todayBadge}` : '';
+    document.getElementById('hudSummary').textContent = `今日 ${appState.todayTodoCount} 提醒${badgePart}`;
+    document.getElementById('statToday').textContent = `${appState.todayTodoCount} 提醒`;
+    document.getElementById('statLedger').textContent = appState.monthExpense || '本月 ¥0';
+    document.getElementById('statAi').textContent = appState.aiModelLabel || '小墨就绪';
+    document.getElementById('statWiki').textContent = `${appState.wikiCount} 份文档`;
+    document.getElementById('statKitchen').textContent = `${appState.kitchenDishesCount} 道菜`;
+    updateFamilyLabel();
+    syncRetinaOverlay();
+  }
+
+  function dispatchPrompt(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return;
+    const handledNative = sendToNative({ action: 'dispatch_prompt', text });
+    if (!handledNative) {
+      // Browser standalone preview fallback
+      handleStudioEvent({ type: 'agent_thinking', text: `正在处理「${text}」…` });
+      const z = /手册|知识库|文档/.test(text) ? 'wiki'
+        : /账|花|预算|支/.test(text) ? 'ledger'
+        : /菜|吃|厨房/.test(text) ? 'kitchen'
+        : /提醒|日程|安排/.test(text) ? 'reminders' : 'ai';
+      setTimeout(() => {
+        handleStudioEvent({ type: 'agent_tool', zone: z, label: ZONES[z].detail });
+        handleStudioEvent({ type: 'agent_stream', done: true, text: `已模拟执行「${text}」（接入 App 后将由你的真实墨序 AI 流式回复）。` });
+      }, 900);
+    } else {
+      handleStudioEvent({ type: 'agent_thinking', text: `收到派活「${text}」，正在调用墨序 AI…` });
+    }
+  }
+
+  // Canvas Hit-Test
+  function canvasXY(ev) {
+    const r = canvas.getBoundingClientRect();
+    return { x: ((ev.clientX - r.left) / r.width) * W, y: ((ev.clientY - r.top) / r.height) * H };
+  }
+
+  canvas.addEventListener('mousemove', ev => {
+    const { x, y } = canvasXY(ev);
+    let hit = null;
+    for (const z of Object.values(ZONES)) {
+      const [rx, ry, rw, rh] = z.rect;
+      if (x >= rx && x <= rx + rw && y >= ry && y <= ry + rh) { hit = z.id; break; }
+    }
+    hoveredZone = hit;
+  });
+  canvas.addEventListener('mouseleave', () => { hoveredZone = null; });
+
+  canvas.addEventListener('click', ev => {
+    const { x, y } = canvasXY(ev);
+    // 1. Actors
+    for (const a of allActors()) {
+      if (!a.visible) continue;
+      if (Math.abs(x - a.x) <= 20 && y >= a.y - 40 && y <= a.y + 12) {
+        if (a.kind === 'xiaomo') {
+          showInspect('🤖 小墨 AI 助手', '已装载 39+ 墨序工具，可直接向我派活或进入完整对话页。', [
+            { label: '⚡ 立刻派活', primary: true, onClick: () => { document.getElementById('inspectCard').classList.add('hidden'); document.getElementById('dispatchInput').focus(); } },
+            { label: '💬 打开 AI 对话', onClick: () => sendToNative({ action: 'open_full_chat' }) }
+          ]);
+        } else if (a.kind === 'family') {
+          showInspect(`👩 ${a.name}（在线室友）`, '发一个 1 秒 SSE 像素互动表情到对方房间：', [
+            { label: '👋 拍一拍', primary: true, onClick: () => { sendToNative({ action: 'poke_family', targetUserId: a.userId, emoji: '👋 拍了拍你' }); handleStudioEvent({ type: 'family_poke', fromUserId: a.userId, fromName: '你', emoji: '👋 拍了拍' }); document.getElementById('inspectCard').classList.add('hidden'); } },
+            { label: '🍜 催饭', onClick: () => { sendToNative({ action: 'poke_family', targetUserId: a.userId, emoji: '🍜 今晚吃啥呀' }); document.getElementById('inspectCard').classList.add('hidden'); } },
+            { label: '☕ 辛苦了', onClick: () => { sendToNative({ action: 'poke_family', targetUserId: a.userId, emoji: '☕ 辛苦啦' }); document.getElementById('inspectCard').classList.add('hidden'); } },
+            { label: '❤️ 比心', onClick: () => { sendToNative({ action: 'poke_family', targetUserId: a.userId, emoji: '❤️ 比心' }); document.getElementById('inspectCard').classList.add('hidden'); } }
+          ]);
+        } else if (a.kind === 'me') {
+          showInspect(`🧑 ${a.name}（我的分身）`, '你的活动仅在本机同步详情；家庭成员只会看到「看书中/记账中/忙AI中/休息中」粗粒度状态，保护隐私。', [
+            { label: '知道了', primary: true, onClick: () => document.getElementById('inspectCard').classList.add('hidden') }
+          ]);
+        }
+        return;
+      }
+    }
+    // 2. Workstations
+    for (const z of Object.values(ZONES)) {
+      const [rx, ry, rw, rh] = z.rect;
+      if (x >= rx && x <= rx + rw && y >= ry && y <= ry + rh) {
+        moveActorTo(coreActors.me, z.standAlt.c, z.standAlt.r, () => setBubble(coreActors.me, z.detail, 4));
+        sendToNative({ action: 'self_activity', zone: z.id, detailText: z.detail, coarseText: z.coarse });
+        const descMap = {
+          wiki: `本地共 ${appState.wikiCount} 份知识库文档，支持全文检索与 OCR。`,
+          reminders: `今日未完提醒 ${appState.todayTodoCount} 项${appState.todayBadge ? '，今日日历：' + appState.todayBadge : ''}。`,
+          ledger: `本月支出 ${appState.monthExpense}，支持多账本与家庭共享账本。`,
+          kitchen: `小厨房共 ${appState.kitchenDishesCount} 道菜${appState.todayMealsText ? ' · 今日餐单：' + appState.todayMealsText : ''}。`,
+          ai: `当前模型：${appState.aiModelLabel}，支持深度思考与 39+ 工具联动。`,
+          mcp: `双向 MCP 接入点与联网工具已就绪。`,
+          lounge: `休息放松一下，窗外实时同步北京时间天色。`
+        };
+        showInspect(z.title, descMap[z.id] || '', [
+          { label: `进入该模块 →`, primary: true, onClick: () => sendToNative({ action: 'navigate', tab: z.nav }) },
+          { label: '关闭', onClick: () => document.getElementById('inspectCard').classList.add('hidden') }
+        ]);
+        return;
+      }
+    }
+    // 3. Walk to tapped floor tile
+    const tc = Math.floor(x / TILE), tr = Math.floor(y / TILE);
+    if (grid[tr] && grid[tr][tc] === 0) {
+      moveActorTo(coreActors.me, tc, tr);
+      document.getElementById('inspectCard').classList.add('hidden');
+    }
+  });
+
+  // Wire UI Controls
+  document.getElementById('btnClassic').onclick = () => sendToNative({ action: 'open_classic' });
+  document.getElementById('btnAvatar').onclick = () => sendToNative({ action: 'open_account' });
+  document.getElementById('btnSettings').onclick = () => sendToNative({ action: 'open_settings' });
+  document.getElementById('btnOpenChat').onclick = () => sendToNative({ action: 'open_full_chat' });
+  document.getElementById('btnCloseStream').onclick = () => document.getElementById('aiStreamCard').classList.add('hidden');
+  document.getElementById('btnCloseInspect').onclick = () => document.getElementById('inspectCard').classList.add('hidden');
+  document.querySelectorAll('.dock-btn').forEach(b => {
+    b.onclick = () => sendToNative({ action: 'navigate', tab: b.dataset.nav });
+  });
+  document.querySelectorAll('.time-btn').forEach(b => {
+    b.onclick = () => {
+      timeMode = b.dataset.time;
+      document.querySelectorAll('.time-btn').forEach(x => x.classList.toggle('active', x === b));
+    };
+  });
+  const inp = document.getElementById('dispatchInput');
+  document.getElementById('btnSend').onclick = () => { dispatchPrompt(inp.value); inp.value = ''; };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { dispatchPrompt(inp.value); inp.value = ''; } });
+  document.querySelectorAll('.quick-pill').forEach(b => {
+    b.onclick = () => dispatchPrompt(b.dataset.prompt);
+  });
+
+  // Public Native Bridge
+  window.InkordStudioBridge = {
+    applyState,
+    pushEvent: handleStudioEvent,
+    setPaused
+  };
+
+  pushLog('墨序像素工作室 v6.0.0 就绪（高清 480×336 + 视网膜清晰文字）', '系统');
+  syncRetinaOverlay();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

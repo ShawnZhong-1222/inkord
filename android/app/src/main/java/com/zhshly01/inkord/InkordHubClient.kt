@@ -81,15 +81,15 @@ object InkordHubApi {
 
     fun startRealtime(scope: CoroutineScope, repo: InkordRepository) {
         stopRealtime(repo)
-        val fam = repo.activeFamily ?: return
         if (!repo.isLoggedIn) return
-        val famId = fam.id
+        val fam = repo.activeFamily
+        val ssePath = if (fam != null) "/api/v5/family/${fam.id}/events" else "/api/v5/workbench/events"
 
         sseJob = scope.launch(Dispatchers.IO) {
             while (isActive && repo.isLoggedIn) {
                 var conn: HttpURLConnection? = null
                 try {
-                    val url = URL("${base(repo)}/api/v5/family/$famId/events")
+                    val url = URL("${base(repo)}$ssePath")
                     conn = (url.openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"
                         connectTimeout = 15000
@@ -108,10 +108,27 @@ object InkordHubApi {
                                     curEvent = trimmed.removePrefix("event:").trim()
                                 } else if (trimmed.startsWith("data:") && curEvent == "family_update") {
                                     val json = runCatching { JSONObject(trimmed.removePrefix("data:").trim()) }.getOrNull()
+                                    val kind = json?.optString("type", "") ?: ""
                                     val summary = json?.optString("summary", "家庭数据已实时更新") ?: "家庭数据已实时更新"
                                     withContext(Dispatchers.Main) {
                                         syncFamilyAll(repo)
+                                        AndroidPixelStudioBus.emit(JSONObject().put("type", "family_update").put("kind", kind).put("summary", summary))
                                         repo.showToast(summary)
+                                    }
+                                    curEvent = ""
+                                } else if (trimmed.startsWith("data:") && (curEvent == "workbench_presence" || curEvent == "workbench_event" || curEvent == "family_poke")) {
+                                    val json = runCatching { JSONObject(trimmed.removePrefix("data:").trim()) }.getOrNull()
+                                    if (json != null) {
+                                        if (curEvent == "workbench_presence") {
+                                            json.put("mode", json.optString("type", ""))
+                                        }
+                                        json.put("type", curEvent)
+                                        withContext(Dispatchers.Main) {
+                                            AndroidPixelStudioBus.emit(json)
+                                            if (curEvent == "family_poke" && json.optString("fromUserId") != repo.hubUser?.id) {
+                                                repo.showToast("${json.optString("fromName", "家人")} ${json.optString("emoji", "👋")}")
+                                            }
+                                        }
                                     }
                                     curEvent = ""
                                 } else if (trimmed.startsWith("data:") && curEvent == "app_update") {
@@ -132,6 +149,29 @@ object InkordHubApi {
                 if (!isActive) break
                 delay(5000)
             }
+        }
+    }
+
+    suspend fun sendWorkbenchActivity(repo: InkordRepository, zone: String, detailText: String, coarseText: String, actorKind: String = "me") {
+        if (!repo.isLoggedIn) return
+        runCatching {
+            val payload = JSONObject()
+                .put("zone", zone)
+                .put("actorKind", actorKind)
+                .put("detailText", detailText.take(80))
+                .put("coarseText", coarseText.take(24))
+            InkordNetwork.request("${base(repo)}/api/v5/workbench/activity", "POST", authHeaders(repo), payload.toString())
+        }
+    }
+
+    suspend fun sendFamilyPoke(repo: InkordRepository, targetUserId: String, emoji: String) {
+        val fam = repo.activeFamily ?: return
+        if (!repo.isLoggedIn) return
+        runCatching {
+            val payload = JSONObject()
+                .put("targetUserId", targetUserId)
+                .put("emoji", emoji.take(24))
+            InkordNetwork.request("${base(repo)}/api/v5/family/${fam.id}/poke", "POST", authHeaders(repo), payload.toString())
         }
     }
 
@@ -1074,6 +1114,7 @@ object InkordAndroidAgent {
         }
 
         repo.aiRunning = true
+        AndroidPixelStudioBus.emit(JSONObject().put("type", "agent_thinking").put("text", "小墨思考中：${prompt.take(28)}"))
         val level = repo.activeConversation.thinkingLevel
         val traces = mutableListOf<AiToolTrace>()
         val reasoningAcc = StringBuilder()
@@ -1138,12 +1179,14 @@ object InkordAndroidAgent {
 
                 val toolCalls = msgObj.optJSONArray("tool_calls")
                 if (toolCalls == null || toolCalls.length() == 0) {
+                    val finalAns = cleanAnswer.ifBlank { "已完成操作。" }
                     repo.appendChatMsg(AiChatMsg(
                         role = "assistant",
-                        text = cleanAnswer.ifBlank { "已完成操作。" },
+                        text = finalAns,
                         reasoning = if (repo.showThinkingCard) reasoningAcc.toString() else "",
                         traces = traces.toList()
                     ))
+                    AndroidPixelStudioBus.emit(JSONObject().put("type", "agent_stream").put("text", finalAns.take(360)).put("done", true))
                     return
                 }
 
@@ -1348,6 +1391,10 @@ object InkordAndroidAgent {
     }
 
     private suspend fun executeTool(repo: InkordRepository, name: String, args: JSONObject): Pair<Boolean, String> {
+        AndroidPixelStudioBus.emit(JSONObject()
+            .put("type", "agent_tool")
+            .put("zone", AndroidPixelStudioBus.zoneForTool(name))
+            .put("label", AndroidPixelStudioBus.toolLabel(name)))
         if (name == "web_search") {
             val q = args.optString("query", "").trim()
             if (q.isEmpty()) return false to """{"error":"搜索词不能为空"}"""
