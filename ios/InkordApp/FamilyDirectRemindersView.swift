@@ -17,6 +17,11 @@ struct FamilyDirectRemindersView: View {
     private var rows: [HubDirectReminder] {
         hub.visibleDirectFamilyReminders.filter { tab == 0 ? $0.senderId == hub.currentUser?.id : $0.recipientId == hub.currentUser?.id }
     }
+    private func reminderCaption(_ row: HubDirectReminder) -> String {
+        let person = tab == 0 ? "发给 \(row.recipientName)" : "来自 \(row.senderName)"
+        guard !row.dueDate.isEmpty else { return person }
+        return "\(person) · \(row.dueDate) \(row.dueTime)"
+    }
     private func fill() {
         if let draft = hub.familyReminderDraft {
             title=draft.title; note=draft.note; date=draft.dueDate; time=draft.dueTime
@@ -57,7 +62,7 @@ struct FamilyDirectRemindersView: View {
                         ForEach(rows) { row in
                             VStack(alignment:.leading,spacing:6) {
                                 HStack { Text(row.title).font(.headline); Spacer(); Text(row.done ? "已完成" : "待完成").font(.caption.weight(.semibold)) }
-                                Text((tab == 0 ? "发给 "+row.recipientName : "来自 "+row.senderName) + (row.dueDate.isEmpty ? "" : " · "+row.dueDate+" "+row.dueTime)).font(.caption).foregroundStyle(.secondary)
+                                Text(reminderCaption(row)).font(.caption).foregroundStyle(.secondary)
                                 if !row.note.isEmpty { Text(row.note).font(.subheadline) }
                                 if tab == 1 && !row.done { Button("标记完成") {
                                     busy=true;Task { let result=await hub.completeDirectFamilyReminder(row);feedback=result.1;busy=false }
