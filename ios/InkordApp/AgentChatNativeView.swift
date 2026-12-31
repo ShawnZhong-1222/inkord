@@ -713,7 +713,7 @@ struct AgentChatNativeView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "cpu")
                             .font(.caption2.weight(.semibold))
-                        Text(String((agent.settings.model.split(separator: "/").last.map(String.init) ?? agent.settings.model).prefix(14)))
+                        Text(shortModelBadgeTitle)
                             .font(.caption2.weight(.semibold))
                             .lineLimit(1)
                     }
@@ -776,119 +776,137 @@ struct AgentChatNativeView: View {
             }
 
             if let fileNote = attachedFileNote {
-                HStack(spacing: 10) {
-                    Image(systemName: "doc.text.fill")
-                        .font(.title3)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 36, height: 36)
-                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("已附加文件：\(fileNote.title)")
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                        Text("\(fileNote.effectiveFormatBadge) · 已解析 \(fileNote.content.count) 字并存入「对话附件」，AI 可直接阅读与按页深搜")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    Button {
-                        attachedFileNote = nil
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
-                .padding(.horizontal, 12)
+                attachedFileCard(fileNote)
             }
 
-            HStack(alignment: .bottom, spacing: 6) {
-                Button {
-                    showFileImporter = true
-                } label: {
-                    Image(systemName: attachedFileNote != nil ? "paperclip.circle.fill" : "paperclip")
-                        .font(.system(size: 19))
-                        .foregroundStyle(attachedFileNote != nil ? Color.accentColor : Color.secondary)
-                        .frame(width: 32, height: 34)
-                }
-                .accessibilityLabel("附加文件")
-                .fileImporter(
-                    isPresented: $showFileImporter,
-                    allowedContentTypes: [.item],
-                    allowsMultipleSelection: false
-                ) { result in
-                    if case .success(let urls) = result, let url = urls.first {
-                        if let imported = engine.wikiStore.importSingleFile(url: url, folder: "对话附件") {
-                            attachedFileNote = imported
-                            engine.refreshLocalWidgetSummary()
-                        } else {
-                            engine.showToast("读取所选文件失败")
-                        }
-                    }
-                }
-
-                PhotosPicker(selection: $pickedPhotoItem, matching: .images) {
-                    Image(systemName: attachedImageData != nil ? "photo.fill" : "photo.badge.plus")
-                        .font(.system(size: 20))
-                        .foregroundStyle(attachedImageData != nil ? Color.accentColor : Color.secondary)
-                        .frame(width: 32, height: 34)
-                }
-                .accessibilityLabel("附加图片")
-                .onChange(of: pickedPhotoItem) { _, newItem in
-                    guard let newItem else { return }
-                    Task {
-                        if let data = try? await newItem.loadTransferable(type: Data.self),
-                           let uiImg = UIImage(data: data) {
-                            await MainActor.run {
-                                attachedImageData = data
-                                attachedPreviewImage = uiImg
-                            }
-                        }
-                    }
-                }
-
-                TextField("吩咐墨序 AI（查手册 / 传文件 / 识图 / 记账…）", text: $inputText, axis: .vertical)
-                    .focused($isComposerFocused)
-                    .lineLimit(1...4)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-
-                Button {
-                    var text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let imgData = attachedImageData
-                    let fileNote = attachedFileNote
-                    inputText = ""
-                    attachedImageData = nil
-                    attachedPreviewImage = nil
-                    pickedPhotoItem = nil
-                    attachedFileNote = nil
-                    isComposerFocused = false
-                    if let f = fileNote {
-                        let baseQ = text.isEmpty ? "请阅读并分析我附上的文件《\(f.title)》" : text
-                        let snippet = String(f.content.prefix(10_000))
-                        let bodyNote = snippet.isEmpty
-                            ? "（该文件为扫描版/二进制格式，请直接调用 wiki_read(id: \"\(f.id)\", ocr: true) 或 wiki_outline(id: \"\(f.id)\") 读取内容）"
-                            : "已提取正文摘录（如需完整分页或 OCR 请调用 wiki_read(id: \"\(f.id)\")）：\n```\n\(snippet)\n```"
-                        text = "\(baseQ)\n\n【用户附加文件：\(f.title)｜格式：\(f.effectiveFormatBadge)｜知识库ID：\(f.id)】\n\(bodyNote)"
-                    }
-                    agent.send(userText: text, imageData: imgData)
-                } label: {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 32))
-                }
-                .tint(.primary)
-                .disabled(agent.isRunning || (inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachedImageData == nil && attachedFileNote == nil))
-            }
-            .padding(.horizontal, 12)
+            composerInputRow
         }
         .padding(.vertical, 8)
         .background(Color(.systemBackground))
+    }
+
+    private var shortModelBadgeTitle: String {
+        let raw = agent.settings.model
+        let tail = raw.split(separator: "/").last.map(String.init) ?? raw
+        return String(tail.prefix(14))
+    }
+
+    private func attachedFileCard(_ fileNote: WikiNote) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "doc.text.fill")
+                .font(.title3)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 36, height: 36)
+                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("已附加文件：\(fileNote.title)")
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                Text("\(fileNote.effectiveFormatBadge) · 已解析 \(fileNote.content.count) 字并存入「对话附件」，AI 可直接阅读与按页深搜")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button {
+                attachedFileNote = nil
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 12)
+    }
+
+    private var composerInputRow: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            Button {
+                showFileImporter = true
+            } label: {
+                Image(systemName: attachedFileNote != nil ? "paperclip.circle.fill" : "paperclip")
+                    .font(.system(size: 19))
+                    .foregroundStyle(attachedFileNote != nil ? Color.accentColor : Color.secondary)
+                    .frame(width: 32, height: 34)
+            }
+            .accessibilityLabel("附加文件")
+            .fileImporter(
+                isPresented: $showFileImporter,
+                allowedContentTypes: [.item],
+                allowsMultipleSelection: false
+            ) { result in
+                if case .success(let urls) = result, let url = urls.first {
+                    if let imported = engine.wikiStore.importSingleFile(url: url, folder: "对话附件") {
+                        attachedFileNote = imported
+                        engine.refreshLocalWidgetSummary()
+                    } else {
+                        engine.showToast("读取所选文件失败")
+                    }
+                }
+            }
+
+            PhotosPicker(selection: $pickedPhotoItem, matching: .images) {
+                Image(systemName: attachedImageData != nil ? "photo.fill" : "photo.badge.plus")
+                    .font(.system(size: 20))
+                    .foregroundStyle(attachedImageData != nil ? Color.accentColor : Color.secondary)
+                    .frame(width: 32, height: 34)
+            }
+            .accessibilityLabel("附加图片")
+            .onChange(of: pickedPhotoItem) { _, newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self),
+                       let uiImg = UIImage(data: data) {
+                        await MainActor.run {
+                            attachedImageData = data
+                            attachedPreviewImage = uiImg
+                        }
+                    }
+                }
+            }
+
+            TextField("吩咐墨序 AI（查手册 / 传文件 / 识图 / 记账…）", text: $inputText, axis: .vertical)
+                .focused($isComposerFocused)
+                .lineLimit(1...4)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+
+            Button {
+                sendComposedMessage()
+            } label: {
+                Image(systemName: "arrow.up.circle.fill")
+                    .font(.system(size: 32))
+            }
+            .tint(.primary)
+            .disabled(agent.isRunning || (inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachedImageData == nil && attachedFileNote == nil))
+        }
+        .padding(.horizontal, 12)
+    }
+
+    private func sendComposedMessage() {
+        var text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let imgData = attachedImageData
+        let fileNote = attachedFileNote
+        inputText = ""
+        attachedImageData = nil
+        attachedPreviewImage = nil
+        pickedPhotoItem = nil
+        attachedFileNote = nil
+        isComposerFocused = false
+        if let f = fileNote {
+            let baseQ = text.isEmpty ? "请阅读并分析我附上的文件《\(f.title)》" : text
+            let snippet = String(f.content.prefix(10_000))
+            let bodyNote = snippet.isEmpty
+                ? "（该文件为扫描版/二进制格式，请直接调用 wiki_read(id: \"\(f.id)\", ocr: true) 或 wiki_outline(id: \"\(f.id)\") 读取内容）"
+                : "已提取正文摘录（如需完整分页或 OCR 请调用 wiki_read(id: \"\(f.id)\")）：\n```\n\(snippet)\n```"
+            text = "\(baseQ)\n\n【用户附加文件：\(f.title)｜格式：\(f.effectiveFormatBadge)｜知识库ID：\(f.id)】\n\(bodyNote)"
+        }
+        agent.send(userText: text, imageData: imgData)
     }
 }
 
