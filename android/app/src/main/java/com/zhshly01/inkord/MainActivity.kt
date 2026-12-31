@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private lateinit var repo: InkordRepository
+    private var hasResumed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         repo.refreshHomeWidget()
+        if (!hasResumed) { hasResumed = true; return }
         if (repo.isLoggedIn) {
             lifecycleScope.launch { InkordHubApi.checkAppUpdate(repo, silent = true) }
             if (repo.activeFamily != null) {

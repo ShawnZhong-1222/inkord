@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="theme-light" data-theme="ink">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -286,6 +286,16 @@
   .stage-wrap { flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; }
   .stage-inner { width:auto; height:100%; max-width:100%; aspect-ratio:480/336; }
   .main { overflow:hidden; }
+  /* Android uses native controls outside the isolated scene. */
+  html.native-android .topbar,html.native-android .dock { display:none; }
+  html.native-android .main { padding:3px; }
+  html.native-android .stage-wrap { flex:1 1 auto; }
+  html.native-android .stage-inner { height:100%; width:auto; max-width:100%; aspect-ratio:480/336; }
+  @media (max-height:220px) {
+    html.native-android .hud-top { top:3px;left:4px;right:4px; }
+    html.native-android .feed-card { top:28px; }
+    html.native-android .zone-tag,html.native-android .actor-tag { font-size:9px; }
+  }
 
 </style>
 </head>
@@ -385,6 +395,10 @@
   const W = 480, H = 336, TILE = 24, COLS = 20, ROWS = 14;
   const canvas = document.getElementById('studioCanvas');
   const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    try { window.InkordAndroidStudio.postMessage(JSON.stringify({action:'studio_error'})); } catch (_) {}
+    return;
+  }
   ctx.imageSmoothingEnabled = false;
   const hdOverlay = document.getElementById('hdOverlay');
 
@@ -484,6 +498,9 @@
   let studioFrameId = 0;
   let frame = 0;
   let lastTs = performance.now();
+  let lastRenderTs = 0;
+  let lastOverlayHTML = "";
+  const reduceMotion = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Dynamic family actors map (userId -> actor)
   const familyActors = new Map();
@@ -962,7 +979,8 @@
       const op = Math.max(0, ft.life / ft.maxLife).toFixed(2);
       htmlParts.push(`<div class="float-label" style="left:${fx.toFixed(2)}%;top:${fy.toFixed(2)}%;color:${ft.color};opacity:${op}">${escapeHtml(ft.text)}</div>`);
     }
-    hdOverlay.innerHTML = htmlParts.join('');
+    const next = htmlParts.join('');
+    if (next !== lastOverlayHTML) { hdOverlay.innerHTML = next; lastOverlayHTML = next; }
   }
 
   function update(dt) {
@@ -1033,10 +1051,20 @@
   function loop(ts) {
     studioFrameId = 0;
     if (!running) return;
-    const dt = Math.min(0.05, (ts - lastTs) / 1000);
-    lastTs = ts;
-    update(dt);
-    render();
+    // Bound rendering work. Native WebView only has a 480×336 pixel surface.
+    const interval = reduceMotion ? 125 : 32;
+    if (ts - lastRenderTs >= interval) {
+      const dt = Math.min(0.13, Math.max(0, (ts - lastTs) / 1000));
+      lastTs = ts; lastRenderTs = ts;
+      try {
+        update(dt);
+        render();
+      } catch (_) {
+        running = false;
+        sendToNative({action:'studio_error'});
+        return;
+      }
+    }
     studioFrameId = requestAnimationFrame(loop);
   }
 
@@ -1046,7 +1074,7 @@
       cancelAnimationFrame(studioFrameId);
       studioFrameId = 0;
     } else if (running && !studioFrameId) {
-      lastTs = performance.now();
+      lastTs = performance.now(); lastRenderTs = 0;
       studioFrameId = requestAnimationFrame(loop);
     }
   }
@@ -1362,9 +1390,18 @@
     setPaused
   };
 
-  pushLog('墨序像素工作室 v6.1.3 就绪（高清 480×336 + 视网膜清晰文字）', '系统');
-  syncRetinaOverlay();
-  updateRunning();
+  pushLog('墨序像素工作室就绪', '系统');
+  try {
+    // Draw a real frame before announcing readiness, even if the animation is paused.
+    render();
+    syncRetinaOverlay();
+    window.InkordStudioBridge.ready = true;
+    sendToNative({action:'studio_ready'});
+    updateRunning();
+  } catch (_) {
+    running = false;
+    sendToNative({action:'studio_error'});
+  }
 })();
 </script>
 </body>

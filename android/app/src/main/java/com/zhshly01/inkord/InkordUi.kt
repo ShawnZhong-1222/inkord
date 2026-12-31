@@ -161,9 +161,8 @@ fun InkordAppRoot(repo: InkordRepository) {
                 val showWorkspace = repo.studioPanel == null || repo.studioPanel == InkTab.AI
                 BoxWithConstraints(Modifier.fillMaxSize().zIndex(0f).padding(innerPadding)
                     .consumeWindowInsets(innerPadding).imePadding()
-                    .alpha(if (showWorkspace) 1f else 0f)
-                    .then(if (showWorkspace) Modifier else Modifier.clearAndSetSemantics {})) {
-                    val stageHeight = if (repo.studioPanel == InkTab.AI || maxHeight < 440.dp) 0.dp
+                    .then(if (showWorkspace) Modifier else Modifier.alpha(0f).clearAndSetSemantics {})) {
+                    val stageHeight = if (repo.studioPanel != null || maxHeight < 440.dp) 0.dp
                         else minOf(maxHeight * 0.49f, 440.dp)
                     Column(Modifier.fillMaxSize().studioBrickPaper(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.outline)) {
                         Box(Modifier.fillMaxWidth().height(stageHeight)) {
@@ -1514,7 +1513,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
                         if (repo.aiApiKey.isBlank()) TextButton(onClick = { repo.showGlobalSettings = true }) { Text("配置 AI 模型") }
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("查今日安排", "查本月账单", "今晚吃啥", "查知识库").forEach { prompt ->
-                                OutlinedButton(onClick = { inputText = prompt }) { Text(prompt, fontSize = 12.sp) }
+                                OutlinedButton(onClick = { inputText = prompt }, shape = StudioPixel) { Text(prompt, fontSize = 12.sp) }
                             }
                         }
                     }
@@ -1658,7 +1657,7 @@ private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
 
         // Bottom Composer: iOS-Matched Thinking Pill + Context + Quota + Model + Input + Send
         LaunchedEffect(repo.aiApiKey, repo.aiProvider, repo.aiCustomUrl) {
-            if (!embedded) InkordAndroidAgent.refreshAiQuota(repo, silent = true)
+            InkordAndroidAgent.refreshAiQuota(repo, silent = true)
         }
         var showQuotaMenu by remember { mutableStateOf(false) }
         Surface(color = MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {

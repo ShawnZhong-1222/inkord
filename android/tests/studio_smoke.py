@@ -1,0 +1,56 @@
+"""Run on a disposable Android emulator, never an existing user device."""
+import pathlib, re, subprocess, time, xml.etree.ElementTree as ET
+from PIL import Image
+P=pathlib.Path('android-smoke');P.mkdir(exist_ok=True)
+PKG='com.zhshly01.inkord'
+def adb(*args, binary=False):
+    return subprocess.check_output(['adb',*args], text=not binary, timeout=30)
+def ui():
+    adb('shell','uiautomator','dump','/sdcard/inkord-smoke.xml')
+    return ET.fromstring(adb('shell','cat','/sdcard/inkord-smoke.xml'))
+def nodes(label):
+    return [n for n in ui().iter('node') if n.get('text')==label or n.get('content-desc')==label]
+def wait_for(label, timeout=25):
+    until=time.monotonic()+timeout
+    while time.monotonic()<until:
+        found=nodes(label)
+        if found:return found[0]
+        time.sleep(1)
+    raise AssertionError('Missing UI: '+label)
+def tap(label):
+    n=wait_for(label)
+    x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds')))
+    adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+def snapshot(name):
+    f=P/(name+'.png');f.write_bytes(adb('exec-out','screencap','-p',binary=True));return Image.open(f).convert('RGB')
+def assert_scene(name):
+    im=snapshot(name); w,h=im.size
+    crop=im.crop((w//5,int(h*.13),w*4//5,int(h*.30)))
+    # A completely blank WebView has only one or a handful of colours.
+    cols=crop.resize((128,128),Image.Resampling.NEAREST).getcolors(maxcolors=16384)
+    assert cols and len(cols)>28, f'{name}: blank scene ({len(cols) if cols else 0} colours)'
+    print(name, 'distinct scene colours',len(cols),flush=True)
+def room_back(label):
+    tap(label);wait_for('返回工作室');snapshot('room-'+label);tap('返回工作室');wait_for('墨序 · 工作室')
+def run():
+    adb('logcat','-c')
+    adb('shell','am','start','-W','-n',PKG+'/.MainActivity')
+    wait_for('墨序 · 工作室')
+    wait_for('静态画面',45)
+    assert_scene('live-light')
+    for label in ['今天','记账','知识库','小厨房']: room_back(label)
+    tap('静态画面');wait_for('像素工作室静态画面');assert_scene('native-fallback')
+    for label in ['今天','记账']: room_back(label)
+    tap('恢复动态');wait_for('静态画面',45);assert_scene('live-after-retry')
+    adb('shell','input','keyevent','KEYCODE_HOME');time.sleep(2)
+    adb('shell','am','start','-W','-n',PKG+'/.MainActivity')
+    wait_for('墨序 · 工作室');assert_scene('resume')
+    adb('shell','cmd','uimode','night','yes');time.sleep(3)
+    wait_for('墨序 · 工作室');assert_scene('live-dark')
+    print('native smoke passed',flush=True)
+try:
+    run()
+finally:
+    logs=adb('logcat','-d','-v','brief')
+    (P/'logcat.txt').write_text(logs,encoding='utf-8')
+    assert 'FATAL EXCEPTION' not in logs or 'Process: '+PKG not in logs, 'App crash in logcat'
