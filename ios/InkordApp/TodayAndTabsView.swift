@@ -94,15 +94,30 @@ struct InkordMainView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            PixelStudioNativeView(engine: engine, hub: hub, agent: agent)
-                .opacity(engine.studioPanel == nil ? 1 : 0)
-                .allowsHitTesting(engine.studioPanel == nil)
-                .accessibilityHidden(engine.studioPanel != nil)
-                .zIndex(0)
+            GeometryReader { geometry in
+                let expanded = engine.studioPanel == .chat
+                let stageHeight: CGFloat = expanded || geometry.size.height < 440
+                    ? 0 : min(geometry.size.height * 0.52, 460)
+                VStack(spacing: 0) {
+                    PixelStudioNativeView(engine: engine, hub: hub, agent: agent, sceneVisible: stageHeight > 0 && engine.studioPanel == nil)
+                        .frame(height: stageHeight)
+                        .clipped()
+                        .accessibilityHidden(stageHeight == 0)
+                        .allowsHitTesting(stageHeight > 0)
+                    if stageHeight > 0 { Divider() }
+                    AgentChatNativeView(engine: engine, agent: agent, embedded: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .background(Color(.systemGroupedBackground))
+            }
+            .opacity(engine.studioPanel == nil || engine.studioPanel == .chat ? 1 : 0)
+            .allowsHitTesting(engine.studioPanel == nil || engine.studioPanel == .chat)
+            .accessibilityHidden(engine.studioPanel != nil && engine.studioPanel != .chat)
+            .zIndex(0)
 
             // Keep visited rooms mounted so navigation paths, filters and drafts survive closing.
             ForEach(NativeTab.allCases, id: \.self) { panel in
-                if engine.studioVisitedPanels.contains(panel) {
+                if panel != .chat && engine.studioVisitedPanels.contains(panel) {
                     StudioRoomView(panel: panel, engine: engine, agent: agent)
                         .opacity(engine.studioPanel == panel ? 1 : 0)
                         .allowsHitTesting(engine.studioPanel == panel)
@@ -328,7 +343,7 @@ struct StudioRoomView: View {
         case .ledger:
             NavigationStack { LedgerNativeView(engine: engine) }
         case .chat:
-            AgentChatNativeView(engine: engine, agent: agent)
+            EmptyView()
         case .wiki:
             WikiNativeView(
                 wiki: engine.wikiStore,

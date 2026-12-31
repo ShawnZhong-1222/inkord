@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct AgentChatNativeView: View {
     @ObservedObject var engine: InkordEngine
     @ObservedObject var agent: InkordAgentController
+    var embedded: Bool = false
     @State private var inputText = ""
     @State private var expandedReasoningIds: Set<String> = []
     @State private var showCompactedSummary = false
@@ -29,6 +30,7 @@ struct AgentChatNativeView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                if embedded { embeddedHeader }
                 chatScrollArea
 
                 if let approval = agent.pendingApproval {
@@ -119,10 +121,51 @@ struct AgentChatNativeView: View {
                     .accessibilityLabel("全局设置")
                 }
             }
+            .toolbar(embedded ? .hidden : .visible, for: .navigationBar)
+            .onChange(of: engine.studioPanel) { _, panel in
+                if embedded && panel != nil && panel != .chat { isComposerFocused = false }
+            }
             .sheet(isPresented: $showConversationsSheet) {
                 conversationsDrawerSheet
             }
         }
+    }
+
+    private var embeddedHeader: some View {
+        HStack(spacing: 8) {
+            Button {
+                isComposerFocused = false
+                if engine.studioPanel == .chat { engine.closeStudioPanel() }
+                else { engine.openStudioPanel(.chat) }
+            } label: {
+                Image(systemName: engine.studioPanel == .chat ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(engine.studioPanel == .chat ? "显示工作室" : "扩大对话区域")
+            Button { isComposerFocused = false; showConversationsSheet = true } label: {
+                HStack(spacing: 4) {
+                    Text(agent.messages.isEmpty ? "小墨 AI" : agent.activeConversationTitle)
+                        .font(.subheadline.weight(.bold)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.caption)
+                }
+                .frame(minHeight: 44)
+            }
+            .accessibilityLabel("切换对话")
+            Spacer(minLength: 4)
+            Button {
+                isComposerFocused = false
+                expandedReasoningIds.removeAll()
+                _ = agent.createNewConversation()
+            } label: { Image(systemName: "square.and.pencil").frame(width: 44, height: 44) }
+            .accessibilityLabel("新建对话")
+            Button { isComposerFocused = false; engine.openGlobalSettings() } label: {
+                Image(systemName: "gearshape").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("全局设置")
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 8)
+        .background(Color(.secondarySystemGroupedBackground))
     }
 
     // MARK: - Multi-Conversation Manager Sheet
@@ -239,7 +282,22 @@ struct AgentChatNativeView: View {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     if agent.messages.isEmpty {
-                        emptyWelcomeView
+                        if embedded {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("开始和小墨对话").font(.headline)
+                                Text("对话记录会在这里持续显示。可以提问、交办任务或添加附件。").font(.caption).foregroundStyle(.secondary)
+                                if !agent.hasConfiguredKey {
+                                    Button("配置 AI 模型") { engine.openGlobalSettings(.agent) }
+                                }
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack {
+                                        ForEach(["查今日安排", "查本月账单", "今晚吃啥", "查知识库"], id: \.self) { prompt in
+                                            Button(prompt) { inputText = prompt; isComposerFocused = true }.buttonStyle(.bordered).frame(minHeight: 44)
+                                        }
+                                    }
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        } else { emptyWelcomeView }
                     } else {
                         let compactSplit = agent.activeCompactedBeforeCount
                         let compactSummary = agent.activeCompactedSummary ?? ""
@@ -734,7 +792,7 @@ struct AgentChatNativeView: View {
                 .padding(.horizontal, 12)
             }
             .onAppear {
-                Task { await agent.refreshQuotaBalance(silent: true) }
+                if !embedded { Task { await agent.refreshQuotaBalance(silent: true) } }
             }
             .onChange(of: agent.settings.provider) { _, _ in
                 Task { await agent.refreshQuotaBalance(silent: true) }

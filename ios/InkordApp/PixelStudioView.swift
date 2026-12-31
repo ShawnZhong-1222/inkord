@@ -74,11 +74,11 @@ struct PixelStudioNativeView: View {
     @ObservedObject var engine: InkordEngine
     @ObservedObject var hub: InkordHubManager
     @ObservedObject var agent: InkordAgentController
+    var sceneVisible: Bool = true
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
 
     @StateObject private var bridge = PixelStudioWebBridge()
-    @State private var lastStreamedText: String = ""
 
     private var currentStatePayload: [String: Any] {
         let today = InkordFmt.todayString()
@@ -122,55 +122,38 @@ struct PixelStudioNativeView: View {
         PixelStudioWebViewRepresentable(bridge: bridge) { action in
             handleWebAction(action)
         }
-        .ignoresSafeArea(.container, edges: [.top, .bottom])
         .onAppear {
             bridge.pushState(currentStatePayload)
-            bridge.setPaused(engine.studioPanel != nil || scenePhase != .active)
+            bridge.setPaused(!sceneVisible || engine.studioPanel != nil || scenePhase != .active)
         }
         .onDisappear {
             bridge.setPaused(true)
         }
         .onChange(of: scenePhase) { _, phase in
-            bridge.setPaused(phase != .active || engine.studioPanel != nil)
+            bridge.setPaused(!sceneVisible || phase != .active || engine.studioPanel != nil)
             if phase == .active {
                 bridge.pushState(currentStatePayload)
             }
         }
         .onChange(of: engine.studioPanel) { _, panel in
-            bridge.setPaused(panel != nil || scenePhase != .active)
+            bridge.setPaused(!sceneVisible || panel != nil || scenePhase != .active)
             if panel == nil { bridge.pushState(currentStatePayload) }
+        }
+        .onChange(of: sceneVisible) { _, visible in
+            bridge.setPaused(!visible || engine.studioPanel != nil || scenePhase != .active)
         }
         .onChange(of: stateFingerprint) { _, _ in
             bridge.pushState(currentStatePayload)
         }
-        .onChange(of: agent.streamScrollTick) { _, _ in
-            guard let last = agent.messages.last, last.role == "assistant" else { return }
-            let txt = last.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !txt.isEmpty && txt != lastStreamedText {
-                lastStreamedText = txt
-                bridge.pushEvent([
-                    "type": "agent_stream",
-                    "text": String(txt.prefix(8000)),
-                    "done": !agent.isRunning
-                ])
-            }
-        }
         .onChange(of: agent.isRunning) { _, running in
             bridge.pushState(currentStatePayload)
-            if !running, let last = agent.messages.last, last.role == "assistant" {
-                let txt = last.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !txt.isEmpty {
-                    bridge.pushEvent([
-                        "type": "agent_stream",
-                        "text": String(txt.prefix(8000)),
-                        "done": true
-                    ])
-                }
-            }
+            if !running { bridge.pushEvent(["type": "agent_stream", "done": true]) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .inkordStudioEvent)) { note in
             if let evt = note.userInfo?["event"] as? [String: Any] {
-                bridge.pushEvent(evt)
+                var sceneEvent = evt
+                if let type = evt["type"] as? String, type == "agent_stream" || type == "agent_thinking" { sceneEvent.removeValue(forKey: "text") }
+                bridge.pushEvent(sceneEvent)
             }
         }
     }
@@ -204,23 +187,7 @@ struct PixelStudioNativeView: View {
                     actorKind: "me"
                 )
             }
-        case "dispatch_prompt":
-            let text = (payload["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !text.isEmpty else { return }
-            if agent.isRunning {
-                bridge.pushEvent(["type": "dispatch_rejected", "text": text])
-                return
-            }
-            lastStreamedText = ""
-            let previousLastID = agent.messages.last?.id
-            agent.send(userText: text)
-            if let last = agent.messages.last, last.id != previousLastID, last.role == "assistant" {
-                bridge.pushEvent(["type": "agent_stream", "text": String(last.text.prefix(8000)), "done": true])
-            } else if agent.messages.last?.role == "user" {
-                // The agent sets isRunning asynchronously; keep the composer locked until its state callback.
-                return
-            }
-            bridge.pushState(currentStatePayload)
+        // The native composer is the only send path.
         case "poke_family":
             let targetUid = (payload["targetUserId"] as? String) ?? ""
             let emoji = (payload["emoji"] as? String) ?? "👋 拍了拍你"

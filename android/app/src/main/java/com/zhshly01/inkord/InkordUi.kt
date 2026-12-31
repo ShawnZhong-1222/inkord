@@ -38,6 +38,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -135,12 +140,26 @@ fun InkordAppRoot(repo: InkordRepository) {
         Scaffold(snackbarHost = { SnackbarHost(snackbarHost) }) { innerPadding ->
             Box(Modifier.fillMaxSize()) {
                 // The WebView stays mounted; only its visibility/render loop changes.
-                Box(Modifier.fillMaxSize().zIndex(0f)) {
-                    PixelStudioScreen(repo = repo, visible = repo.studioPanel == null)
+                val showWorkspace = repo.studioPanel == null || repo.studioPanel == InkTab.AI
+                BoxWithConstraints(Modifier.fillMaxSize().zIndex(0f).padding(innerPadding)
+                    .consumeWindowInsets(innerPadding).imePadding()
+                    .alpha(if (showWorkspace) 1f else 0f)
+                    .then(if (showWorkspace) Modifier else Modifier.clearAndSetSemantics {})) {
+                    val stageHeight = if (repo.studioPanel == InkTab.AI || maxHeight < 440.dp) 0.dp
+                        else minOf(maxHeight * 0.52f, 460.dp)
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxWidth().height(stageHeight)) {
+                            PixelStudioScreen(repo = repo, visible = repo.studioPanel == null && stageHeight > 0.dp)
+                        }
+                        if (stageHeight > 0.dp) HorizontalDivider()
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            AiChatScreen(repo, embedded = true)
+                        }
+                    }
                 }
                 // Keep a room's Compose state (search, cart, scroll, draft) for the current app session.
                 InkTab.entries.forEach { panel ->
-                    if (repo.studioVisitedPanels.contains(panel)) {
+                    if (panel != InkTab.AI && repo.studioVisitedPanels.contains(panel)) {
                         key(panel) {
                             val active = repo.studioPanel == panel
                             Box(
@@ -261,7 +280,7 @@ private fun StudioRoomPanel(repo: InkordRepository, panel: InkTab) {
             when (panel) {
                 InkTab.TODAY -> TodayScreen(repo)
                 InkTab.LEDGER -> LedgerScreen(repo)
-                InkTab.AI -> AiChatScreen(repo)
+                InkTab.AI -> Unit
                 InkTab.WIKI -> WikiScreen(repo)
                 InkTab.KITCHEN -> KitchenScreen(repo)
             }
@@ -1390,8 +1409,12 @@ private fun LedgerScreen(repo: InkordRepository) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AiChatScreen(repo: InkordRepository) {
+private fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false) {
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    LaunchedEffect(repo.studioPanel) {
+        if (embedded && repo.studioPanel != null && repo.studioPanel != InkTab.AI) focus.clearFocus()
+    }
     var inputText by remember { mutableStateOf("") }
     var attachedImageB64 by remember { mutableStateOf<String?>(null) }
     var attachedFileDoc by remember { mutableStateOf<WikiDoc?>(null) }
@@ -1429,8 +1452,20 @@ private fun AiChatScreen(repo: InkordRepository) {
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize().imePadding()) {
-        CenterAlignedTopAppBar(
+    Column(modifier = Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.imePadding())) {
+        if (embedded) {
+            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).heightIn(min = 44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { if (repo.studioPanel == InkTab.AI) repo.closeStudioPanel() else repo.openStudioPanel(InkTab.AI) }) {
+                    Icon(if (repo.studioPanel == InkTab.AI) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowUp, contentDescription = if (repo.studioPanel == InkTab.AI) "显示工作室" else "扩大对话区域")
+                }
+                TextButton(onClick = { showConvDialog = true }, modifier = Modifier.weight(1f)) {
+                    Text(if (conv.messages.isEmpty()) "小墨 AI" else conv.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "切换对话", modifier = Modifier.size(16.dp))
+                }
+                IconButton(onClick = { repo.createNewConversation() }) { Icon(Icons.Outlined.Edit, contentDescription = "新建对话") }
+                IconButton(onClick = { repo.showGlobalSettings = true }) { Icon(Icons.Outlined.Settings, contentDescription = "设置") }
+            }
+        } else CenterAlignedTopAppBar(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { showConvDialog = true }) {
                     Text(if (conv.messages.isEmpty()) "墨序 AI" else conv.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1451,7 +1486,20 @@ private fun AiChatScreen(repo: InkordRepository) {
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (conv.messages.isEmpty()) {
+            if (conv.messages.isEmpty() && embedded) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("开始和小墨对话", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("对话记录会在这里持续显示。可以提问、交办任务或添加附件。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (repo.aiApiKey.isBlank()) TextButton(onClick = { repo.showGlobalSettings = true }) { Text("配置 AI 模型") }
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("查今日安排", "查本月账单", "今晚吃啥", "查知识库").forEach { prompt ->
+                                OutlinedButton(onClick = { inputText = prompt }) { Text(prompt, fontSize = 12.sp) }
+                            }
+                        }
+                    }
+                }
+            } else if (conv.messages.isEmpty()) {
                 item {
                     InkGroupCard {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1547,7 +1595,7 @@ private fun AiChatScreen(repo: InkordRepository) {
                                 if (isUser) {
                                     Text(msg.text, color = MaterialTheme.colorScheme.onPrimary, fontSize = 14.sp)
                                 } else {
-                                    SimpleMarkdownView(msg.text)
+                                    SelectionContainer { SimpleMarkdownView(msg.text) }
                                 }
                             }
                         }
@@ -1589,7 +1637,7 @@ private fun AiChatScreen(repo: InkordRepository) {
 
         // Bottom Composer: iOS-Matched Thinking Pill + Context + Quota + Model + Input + Send
         LaunchedEffect(repo.aiApiKey, repo.aiProvider, repo.aiCustomUrl) {
-            InkordAndroidAgent.refreshAiQuota(repo, silent = true)
+            if (!embedded) InkordAndroidAgent.refreshAiQuota(repo, silent = true)
         }
         var showQuotaMenu by remember { mutableStateOf(false) }
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
@@ -1832,6 +1880,22 @@ private fun AiChatScreen(repo: InkordRepository) {
     }
 }
 
+private val markdownInlineToken = Regex("""(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*\n]+\*|_[^_\n]+_)""")
+private fun markdownInline(raw: String) = buildAnnotatedString {
+    var end = 0
+    markdownInlineToken.findAll(raw).forEach { token ->
+        append(raw.substring(end, token.range.first))
+        val v = token.value
+        when {
+            v.startsWith("**") || v.startsWith("__") -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(v.drop(2).dropLast(2)) }
+            v.startsWith("`") -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(v.drop(1).dropLast(1)) }
+            else -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(v.drop(1).dropLast(1)) }
+        }
+        end = token.range.last + 1
+    }
+    append(raw.substring(end))
+}
+
 @Composable
 fun SimpleMarkdownView(raw: String) {
     val lines = raw.replace("\r\n", "\n").split("\n")
@@ -1867,7 +1931,7 @@ fun SimpleMarkdownView(raw: String) {
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 cols.forEach { cell ->
-                                    Text(cell.replace("**", ""), fontSize = 12.sp, fontWeight = if (rIdx == 0) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                                    Text(markdownInline(cell), fontSize = 12.sp, fontWeight = if (rIdx == 0) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
                                 }
                             }
                             if (rIdx < rows.lastIndex) HorizontalDivider(thickness = 0.5.dp)
@@ -1875,11 +1939,17 @@ fun SimpleMarkdownView(raw: String) {
                     }
                 }
             } else if (trimmed.startsWith("### ") || trimmed.startsWith("## ") || trimmed.startsWith("# ")) {
-                Text(trimmed.trimStart('#').trim().replace("**", ""), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(markdownInline(trimmed.trimStart('#').trim()), fontWeight = FontWeight.Bold, fontSize = 14.sp)
             } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
-                Text("• ${trimmed.drop(2).replace("**", "")}", fontSize = 14.sp)
+                Text(markdownInline("• ${trimmed.drop(2)}"), fontSize = 14.sp)
+            } else if (trimmed.startsWith("> ")) {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)).padding(8.dp)) {
+                    Text(markdownInline(trimmed.drop(2)), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else if (trimmed == "---" || trimmed == "***") {
+                HorizontalDivider()
             } else if (trimmed.isNotEmpty()) {
-                Text(trimmed.replace("**", ""), fontSize = 14.sp, lineHeight = 20.sp)
+                Text(markdownInline(trimmed), fontSize = 14.sp, lineHeight = 20.sp)
             }
             i++
         }

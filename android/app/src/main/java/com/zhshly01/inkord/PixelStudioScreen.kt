@@ -140,7 +140,9 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
         if (!pageLoaded) return@LaunchedEffect
         AndroidPixelStudioBus.events.collect { evt ->
             val wv = webViewRef ?: return@collect
-            wv.evaluateJavascript("window.InkordStudioBridge && window.InkordStudioBridge.pushEvent($evt);", null)
+            val sceneEvent = runCatching { JSONObject(evt.toString()) }.getOrNull() ?: return@collect
+            if (sceneEvent.optString("type") in setOf("agent_stream", "agent_thinking")) sceneEvent.remove("text")
+            wv.evaluateJavascript("window.InkordStudioBridge && window.InkordStudioBridge.pushEvent($sceneEvent);", null)
         }
     }
 
@@ -150,7 +152,7 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
+    Box(modifier = Modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             update = { view -> view.visibility = if (visible) View.VISIBLE else View.INVISIBLE },
@@ -192,28 +194,7 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
                                         val coarse = AndroidPixelStudioBus.coarseStatusForZone(zone)
                                         scope.launch { InkordHubApi.sendWorkbenchActivity(repo, zone, coarse, coarse, "me") }
                                     }
-                                    "dispatch_prompt" -> {
-                                        val text = obj.optString("text", "").trim()
-                                        if (text.isNotEmpty()) {
-                                            if (repo.aiRunning) {
-                                                val evt = JSONObject().put("type", "dispatch_rejected").put("text", text)
-                                                webViewRef?.evaluateJavascript("window.InkordStudioBridge.pushEvent($evt);", null)
-                                            } else {
-                                                scope.launch {
-                                                    val conversationId = repo.activeConversation.id
-                                                    val previousLastId = repo.activeConversation.messages.lastOrNull()?.id
-                                                    InkordAndroidAgent.send(repo, text)
-                                                    val last = repo.activeConversation.messages.lastOrNull()
-                                                    if (repo.activeConversation.id == conversationId && last != null &&
-                                                        last.id != previousLastId && last.role == "assistant") {
-                                                        val evt = JSONObject().put("type", "agent_stream").put("text", last.text.take(8000)).put("done", true)
-                                                        webViewRef?.evaluateJavascript("window.InkordStudioBridge.pushEvent($evt);", null)
-                                                    }
-                                                    pushStateNow()
-                                                }
-                                            }
-                                        }
-                                    }
+                                    // Native composer owns all conversation sends.
                                     "poke_family" -> {
                                         val targetUid = obj.optString("targetUserId", "")
                                         val emoji = obj.optString("emoji", "👋 拍了拍你")

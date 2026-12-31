@@ -213,32 +213,6 @@
   .dock-btn .lb { font-size: 11px; font-weight: 600; }
   .dock-btn .sub { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
-  /* Dispatch Card */
-  .dispatch-card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-    padding: 10px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
-  }
-  .dispatch-row { display: flex; gap: 8px; }
-  .dispatch-input {
-    flex: 1; min-width: 0; border-radius: 10px; border: 1px solid var(--border);
-    background: var(--bg); color: var(--fg); padding: 8px 10px; font-size: 13px;
-    outline: none;
-  }
-  .dispatch-input:focus { border-color: var(--accent); }
-  .dispatch-send {
-    border: none; border-radius: 10px; background: var(--accent); color: var(--accent-fg);
-    padding: 0 14px; font-size: 13px; font-weight: 700; cursor: pointer; flex-shrink: 0;
-  }
-  .pills-row {
-    display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
-  }
-  .pills-row::-webkit-scrollbar { display: none; }
-  .quick-pill {
-    border: 1px solid var(--border); background: var(--card2); color: var(--fg);
-    border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 600;
-    white-space: nowrap; cursor: pointer; flex-shrink: 0;
-  }
-
   /* Compact Activity Feed */
   .feed-card {
     background: var(--card); border: 1px solid var(--border); border-radius: 14px;
@@ -282,19 +256,7 @@
   }
   @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:0s !important; transition-duration:0s !important; } }
 
-  /* One persistent composer; scene events never cover interactive controls. */
   .main { min-height:0; }
-  .dispatch-card { margin:0 10px 8px; padding:8px; border-radius:12px; gap:5px; max-height:55%; overflow:auto; }
-  .composer-head { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:13px; font-weight:700; min-height:44px; }
-  .composer-head small { font-size:10px; color:var(--muted); display:inline-block; vertical-align:middle; max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .composer-head button,.dispatch-send,.quick-pill { min-height:44px; }
-  .dispatch-input { min-height:44px; font-size:16px; user-select:text; -webkit-user-select:text; }
-  .conversation-reply { border:1px solid var(--border); padding:7px; border-radius:8px; background:var(--card2); }
-  .conversation-reply.hidden { display:none; }
-  .conversation-reply .sheet-title,.conversation-reply .sheet-body,.conversation-reply .sheet-close { color:var(--fg); }
-  .conversation-reply .sheet-tag { color:var(--accent); background:var(--card); }
-  .conversation-reply .sheet-body { max-height:100px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }
-  .conversation-reply .sheet-close { min-width:44px; min-height:44px; }
   .feed-card { position:absolute; top:42px; left:10px; width:55%; padding:0; z-index:7; background:transparent; border:none; border-radius:0; pointer-events:none; color:white; text-shadow:0 1px 2px #000, 1px 0 2px #000,-1px 0 2px #000,0 -1px 2px #000; }
   .feed-head { display:block; margin:0 0 2px; color:#fff; font-size:10px; font-weight:700; }
   .feed-head #familyOnlineLabel { display:inline; padding-left:4px; font-size:9px; }
@@ -308,11 +270,7 @@
   .feed-item,.feed-tag { font-size:11px; }
   .feed-msg { font-weight:600; }
   .feed-head { font-size:11px; }
-  .last-question { font-size:12px; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; max-height:42px; overflow:auto; }
-  .dispatch-send:disabled,.quick-pill:disabled { opacity:.45; cursor:default; }
-  .conversation-reply { min-height:0; flex-shrink:1; }
   .dispatch-row,.pills-row,.composer-head { flex-shrink:0; }
-  @media(max-height:520px) { .dispatch-card { max-height:65%; } .conversation-reply .sheet-body{max-height:55px;} }
 </style>
 </head>
 <body>
@@ -401,34 +359,6 @@
 
 
   </main>
-    <!-- Unified AI conversation and task composer -->
-    <section class="dispatch-card" aria-label="小墨对话">
-      <div class="composer-head"><span>小墨 AI <small id="statAi">小墨就绪</small></span><button id="btnOpenChat" class="btn-chip" aria-label="展开完整对话">展开对话 ↗</button></div>
-              <!-- Streaming AI Floating Bubble Card -->
-        <div id="aiStreamCard" class="conversation-reply hidden">
-          <div class="sheet-head">
-            <div class="sheet-title">
-              <span>小墨</span>
-              <span id="aiStreamTag" class="sheet-tag">处理中</span>
-            </div>
-            <div>
-              <button id="btnCloseStream" class="sheet-close">✕</button>
-            </div>
-          </div>
-          <div id="studioLastQuestion" class="last-question" hidden></div><div id="aiStreamBody" class="sheet-body"></div>
-        </div>
-
-        <div class="dispatch-row">
-        <input id="dispatchInput" class="dispatch-input" type="text" placeholder="跟小墨说点什么…" aria-label="输入问题或任务" />
-        <button id="btnSend" class="dispatch-send">发送</button>
-      </div>
-      <div class="pills-row">
-        <button class="quick-pill" data-prompt="帮我看看今天有什么提醒事项和日历安排">📋 查今日安排</button>
-        <button class="quick-pill" data-prompt="帮我统计一下本月各分类支出和剩余预算">🧮 查本月账单</button>
-        <button class="quick-pill" data-prompt="看看小厨房里有什么菜，推荐今晚吃什么">🍳 今晚吃啥</button>
-        <button class="quick-pill" data-prompt="列出我本地知识库里现有的文档清单">📚 查知识库</button>
-      </div>
-    </section>
 </div>
 
 <script>
@@ -1115,11 +1045,6 @@
   // ===========================================================================
   function setStatus(s) { document.getElementById('statusSub').textContent = s; }
 
-  function showStreamCard(tag, text) {
-    document.getElementById('aiStreamCard').classList.remove('hidden');
-    document.getElementById('aiStreamTag').textContent = tag;
-    document.getElementById('aiStreamBody').textContent = text;
-  }
 
   function showInspect(title, desc, buttons) {
     const c = document.getElementById('inspectCard');
@@ -1184,9 +1109,8 @@
       setStatus('小墨正在深度思考…');
       moveActorTo(coreActors.xiaomo, ZONES.ai.stand.c, ZONES.ai.stand.r, () => {
         coreActors.xiaomo.accessory = 'think';
-        setBubble(coreActors.xiaomo, evt.text || '深度思考中…', 6);
+        setBubble(coreActors.xiaomo, '正在处理任务…', 6);
       });
-      showStreamCard('思考中', evt.text || '小墨正在整理思路并调取工具…');
       pushLog('小墨正在处理对话或任务', 'AI');
     } else if (type === 'agent_tool') {
       const z = ZONES[evt.zone] || ZONES.ai;
@@ -1202,16 +1126,8 @@
         if (z.id === 'ai') aiGlow = 5;
       });
       pushLog(evt.label || `调用工具 (${z.tag})`, '工具');
-    } else if (type === 'dispatch_rejected') {
-      setComposerBusy(true);
-      const input=document.getElementById('dispatchInput');
-      if (!input.value) input.value=evt.text||'';
-      showStreamCard('等待处理','上一条消息还在处理中，原输入已保留。');
     } else if (type === 'agent_stream') {
-      if (evt.done && document.getElementById('aiStreamTag').textContent==='已完成' && document.getElementById('aiStreamBody').textContent===(evt.text||'')) { setComposerBusy(false); return; }
-      showStreamCard(evt.done ? '已完成' : '流式回复中', evt.text || '');
       if (evt.done) {
-        setComposerBusy(false);
         setStatus('小墨已完成本次任务');
         spawnParticles(coreActors.xiaomo.x, coreActors.xiaomo.y - 22, 'spark', 6);
       }
@@ -1296,7 +1212,6 @@
   function applyState(st) {
     if (!st || typeof st !== 'object') return;
     Object.assign(appState, st);
-    if (typeof st.aiBusy === 'boolean') setComposerBusy(st.aiBusy);
     if (['ink','bamboo','ocean','amber','plum'].includes(st.themeStyle)) document.documentElement.dataset.theme = st.themeStyle;
     if (st.isDark === false) document.documentElement.classList.add('theme-light');
     else if (st.isDark === true) document.documentElement.classList.remove('theme-light');
@@ -1314,7 +1229,6 @@
     document.getElementById('hudSummary').textContent = `今日 ${appState.todayTodoCount} 提醒${badgePart}`;
     document.getElementById('statToday').textContent = `${appState.todayTodoCount} 提醒`;
     document.getElementById('statLedger').textContent = appState.monthExpense || '本月 ¥0';
-    document.getElementById('statAi').textContent = appState.aiModelLabel || '小墨就绪';
     document.getElementById('statWiki').textContent = `${appState.wikiCount} 份文档`;
     document.getElementById('statKitchen').textContent = `${appState.kitchenDishesCount} 道菜`;
     updateFamilyLabel();
@@ -1340,51 +1254,6 @@
     ]);
     return false;
   }
-  function routeSpokenNavigation(raw) {
-    const t = raw.trim().replace(/[。！!？?，,\s]+$/g, '').replace(/^(?:请)?(?:帮我)?\s*/, '').replace(/^(?:打开|进入|前往|去|切换到|查看|看一下)\s*/, '');
-    // Only exact explicit navigation/creation-form intents; other questions go to the AI.
-    const routes = {
-      '今天':['today','overview'], '今日概览':['today','overview'], '今日事项':['today','overview'],
-      '提醒事项':['today','reminders'], '日历':['today','calendar'], '新增提醒':['today','add'], '新建提醒':['today','add'],
-      '账本':['ledger','list'], '记账':['ledger','list'], '记一笔':['ledger','add'], '财务桌':['ledger','list'], '账单统计':['ledger','stats'], '资产':['ledger','assets'],
-      '知识库':['wiki'], '书架':['wiki'], '新建笔记':['wiki','new'], '小墨':['ai'], 'AI':['ai'], 'ai':['ai'], 'AI对话':['ai'], 'AI 对话':['ai'], '对话':['ai'],
-      '小厨房':['kitchen','menu'], '点菜':['kitchen','menu'], '餐单':['kitchen','orders'], '许愿':['kitchen','wishes']
-    };
-    if (!Object.prototype.hasOwnProperty.call(routes,t)) return false;
-    openRoom(routes[t][0], routes[t][1]);
-    return true;
-  }
-
-  function setComposerBusy(busy) {
-    appState.aiBusy = busy;
-    document.getElementById('btnSend').disabled = busy;
-    document.querySelectorAll('.quick-pill').forEach(b=>b.disabled=busy);
-  }
-  function dispatchPrompt(raw) {
-    const text = String(raw || '').trim();
-    if (!text || appState.aiBusy) return false;
-    if (routeSpokenNavigation(text)) return true;
-    const q=document.getElementById('studioLastQuestion');
-    q.textContent='我：'+text; q.hidden=false;
-    setComposerBusy(true);
-    const handledNative = sendToNative({ action: 'dispatch_prompt', text });
-    if (!handledNative) {
-      // Browser standalone preview fallback
-      handleStudioEvent({ type: 'agent_thinking', text: `正在处理「${text}」…` });
-      const z = /手册|知识库|文档/.test(text) ? 'wiki'
-        : /账|花|预算|支/.test(text) ? 'ledger'
-        : /菜|吃|厨房/.test(text) ? 'kitchen'
-        : /提醒|日程|安排/.test(text) ? 'reminders' : 'ai';
-      setTimeout(() => {
-        handleStudioEvent({ type: 'agent_tool', zone: z, label: ZONES[z].detail });
-        handleStudioEvent({ type: 'agent_stream', done: true, text: `已模拟执行「${text}」（接入 App 后将由你的真实墨序 AI 流式回复）。` });
-      }, 900);
-    } else {
-      handleStudioEvent({ type: 'agent_thinking', text: '收到消息，正在调用小墨…' });
-    }
-    return true;
-  }
-
   // Canvas Hit-Test
   function canvasXY(ev) {
     const r = canvas.getBoundingClientRect();
@@ -1409,9 +1278,8 @@
       if (!a.visible) continue;
       if (Math.abs(x - a.x) <= 20 && y >= a.y - 40 && y <= a.y + 12) {
         if (a.kind === 'xiaomo') {
-          showInspect('🤖 小墨 AI 助手', '在底部同一个对话框提问或交办任务。', [
-            { label: '💬 继续对话', primary: true, onClick: () => { document.getElementById('inspectCard').classList.add('hidden'); document.getElementById('dispatchInput').focus(); } },
-            { label: '查看完整对话', onClick: () => sendToNative({ action: 'open_full_chat' }) }
+          showInspect('🤖 小墨 AI 助手', '完整的原生对话记录已嵌入工作室底部。', [
+            { label: '💬 查看对话记录', primary: true, onClick: () => { document.getElementById('inspectCard').classList.add('hidden'); sendToNative({ action: 'open_full_chat' }); } }
           ]);
         } else if (a.kind === 'family') {
           showInspect(`👩 ${a.name}（在线室友）`, '发一个 1 秒 SSE 像素互动表情到对方房间：', [
@@ -1461,8 +1329,6 @@
   // Wire UI Controls
   document.getElementById('btnAvatar').onclick = () => sendToNative({ action: 'open_account' });
   document.getElementById('btnSettings').onclick = () => sendToNative({ action: 'open_settings' });
-  document.getElementById('btnOpenChat').onclick = () => sendToNative({ action: 'open_full_chat' });
-  document.getElementById('btnCloseStream').onclick = () => document.getElementById('aiStreamCard').classList.add('hidden');
   document.getElementById('btnCloseInspect').onclick = () => document.getElementById('inspectCard').classList.add('hidden');
   document.querySelectorAll('.dock-btn').forEach(b => {
     b.onclick = () => openRoom(b.dataset.nav);
@@ -1473,13 +1339,6 @@
       document.querySelectorAll('.time-btn').forEach(x => x.classList.toggle('active', x === b));
     };
   });
-  const inp = document.getElementById('dispatchInput');
-  document.getElementById('btnSend').onclick = () => { if (dispatchPrompt(inp.value)) inp.value = ''; };
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { if (dispatchPrompt(inp.value)) inp.value = ''; } });
-  document.querySelectorAll('.quick-pill').forEach(b => {
-    b.onclick = () => dispatchPrompt(b.dataset.prompt);
-  });
-
   // Public Native Bridge
   window.InkordStudioBridge = {
     applyState,
@@ -1487,7 +1346,7 @@
     setPaused
   };
 
-  pushLog('墨序像素工作室 v6.1.1 就绪（高清 480×336 + 视网膜清晰文字）', '系统');
+  pushLog('墨序像素工作室 v6.1.2 就绪（高清 480×336 + 视网膜清晰文字）', '系统');
   syncRetinaOverlay();
   updateRunning();
 })();
