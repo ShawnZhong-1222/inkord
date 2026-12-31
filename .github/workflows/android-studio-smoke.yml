@@ -36,6 +36,9 @@ jobs:
           "$SDKMANAGER" 'system-images;android-35;google_apis;x86_64' 'emulator' 'platform-tools'
           printf 'no\n' | "$AVDMANAGER" create avd --name inkord_smoke --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
           nohup "$SDK_ROOT/emulator/emulator" -avd inkord_smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          export PATH="$SDK_ROOT/platform-tools:$PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          test -x "$SDK_ROOT/platform-tools/adb"
           timeout 300 adb wait-for-device
           timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == "1" ]]; do sleep 3; done'
           adb shell input keyevent 82
