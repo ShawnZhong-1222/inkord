@@ -1290,6 +1290,42 @@ final class InkordCoreTests: XCTestCase {
         XCTAssertTrue(store.wishes.contains(where: { $0.id == "fam_wish_1" }))
     }
 
+    @MainActor
+    func testKitchenUpgradeAndOwnerRecipeMirror() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appendingPathComponent("kitchen.json")
+        let store = LocalKitchenStore(fileURL: url)
+        XCTAssertTrue(store.dishes.allSatisfy { $0.updatedAt == 0 })
+        let red = store.upsertDish(id: "seed_dish_4", name: "红三剁", category: "家常菜", ingredients: "合成食材", notes: "合成自定义做法", imageBase64: "c3ludGhldGlj")
+        XCTAssertNotNil(red)
+        let reopened = LocalKitchenStore(fileURL: url)
+        XCTAssertEqual(reopened.dishes.first { $0.id == "seed_dish_4" }?.notes, "合成自定义做法")
+        XCTAssertEqual(reopened.dishes.first { $0.id == "seed_dish_4" }?.imageBase64, "c3ludGhldGlj")
+        var remote = LocalKitchenPayload.defaultSeeded()
+        remote.dishes = [LocalKitchenDish(id: "owner-custom", name: "服主菜品", notes: "服主食谱", updatedAt: 1)]
+        XCTAssertTrue(reopened.applySyncedPayload(remote, authoritativeRecipes: true))
+        XCTAssertEqual(reopened.dishes.map(\.id), ["owner-custom"])
+        XCTAssertEqual(LocalKitchenStore(fileURL: url).dishes.map(\.id), ["owner-custom"])
+        let copies = try FileManager.default.contentsOfDirectory(at: dir.appendingPathComponent("kitchen-recovery"), includingPropertiesForKeys: nil)
+        XCTAssertEqual(copies.count, 1)
+        let recovery = try JSONDecoder().decode(LocalKitchenPayload.self, from: Data(contentsOf: copies[0]))
+        XCTAssertEqual(recovery.dishes.first { $0.id == "seed_dish_4" }?.notes, "合成自定义做法")
+        XCTAssertTrue(reopened.applySyncedPayload(remote, authoritativeRecipes: true))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(at: dir.appendingPathComponent("kitchen-recovery"), includingPropertiesForKeys: nil).count, 1)
+        let legacy = try JSONSerialization.data(withJSONObject: ["dishes": [["id":"legacy","name":"旧食谱","category":"家常菜","ingredients":"","notes":"保留","favorite":false,"updatedAt":10]], "orders": [], "wishes": []])
+        try legacy.write(to: url, options: .atomic)
+        XCTAssertEqual(LocalKitchenStore(fileURL: url).dishes.first?.notes, "保留")
+        let invalid = Data("synthetic invalid json".utf8)
+        try invalid.write(to: url, options: .atomic)
+        let unreadable = LocalKitchenStore(fileURL: url)
+        XCTAssertTrue(unreadable.storageIssue)
+        XCTAssertEqual(try Data(contentsOf: url), invalid)
+        XCTAssertTrue(unreadable.applySyncedPayload(remote, authoritativeRecipes: true))
+        XCTAssertEqual(unreadable.dishes.map(\.id), ["owner-custom"])
+        XCTAssertFalse(unreadable.storageIssue)
+    }
+
     func testParcelSMSParserAndShoppingListAndContextBudget() {
         let sms = "【菜鸟驿站】凭3-2-1048到阳光小区南门菜鸟驿站取件，有问题请联系13800000000"
         let parsed = ParcelSMSParser.parse(sms)

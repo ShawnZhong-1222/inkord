@@ -1,5 +1,5 @@
 """Run on a disposable Android emulator, never an existing user device."""
-import pathlib, re, subprocess, time, xml.etree.ElementTree as ET
+import pathlib, re, subprocess, time, json, xml.etree.ElementTree as ET
 from PIL import Image
 P=pathlib.Path('android-smoke');P.mkdir(exist_ok=True)
 PKG='com.zhshly01.inkord'
@@ -47,7 +47,21 @@ def run():
     wait_for('墨序 · 工作室');assert_scene('resume')
     adb('shell','cmd','uimode','night','yes');time.sleep(3)
     wait_for('墨序 · 工作室');assert_scene('live-dark')
-    print('native smoke passed',flush=True)
+    # Synthetic persisted recipe test. Debug-only run-as accesses only this
+    # newly-installed disposable emulator app; no actual user records.
+    def reset_vault(dishes):
+        adb('shell','am','force-stop',PKG)
+        raw=adb('exec-out','run-as',PKG,'cat','files/inkord-v5-vault.json')
+        vault=json.loads(raw);vault['kitchenDishes']=dishes
+        subprocess.run(['adb','shell','run-as',PKG,'sh','-c',"'cat > files/inkord-v5-vault.json'"],
+                       input=json.dumps(vault,ensure_ascii=False).encode(),check=True,timeout=20)
+        adb('shell','am','start','-W','-n',PKG+'/.MainActivity')
+        wait_for('墨序 · 工作室')
+        return json.loads(adb('exec-out','run-as',PKG,'cat','files/inkord-v5-vault.json'))['kitchenDishes']
+    custom={'id':'seed_dish_4','name':'红三剁','category':'家常菜','ingredients':'合成食材','notes':'合成自定义做法','favorite':True,'imageBase64':'c3ludGhldGlj','updatedAt':42}
+    assert reset_vault([custom])==[custom], 'recipe changed on restart'
+    assert reset_vault([])==[], 'intentional empty recipes were reseeded'
+    print('native smoke and persisted recipe protection passed',flush=True)
 try:
     run()
 finally:

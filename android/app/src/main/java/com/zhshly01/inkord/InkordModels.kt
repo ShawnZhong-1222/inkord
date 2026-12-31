@@ -392,7 +392,7 @@ data class KitchenDish(
             notes = o.optString("notes", ""),
             favorite = o.optBoolean("favorite", false),
             imageBase64 = o.optString("imageBase64", "").ifBlank { null },
-            updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+            updatedAt = o.optLong("updatedAt", 0L)
         )
     }
 }
@@ -581,6 +581,10 @@ data class HubInvite(val code: String, val note: String, val uses: Int, val maxU
 class InkordRepository(val appContext: Context) {
     private val prefs = appContext.getSharedPreferences("inkord_v5_prefs", Context.MODE_PRIVATE)
     private val vaultFile = File(appContext.filesDir, "inkord-v5-vault.json")
+    private val atomicVault = android.util.AtomicFile(vaultFile)
+    var vaultHealthy = true
+        private set
+    private var kitchenInitialized = false
     val wikiFilesDir: File = File(appContext.filesDir, "wiki_files").apply { mkdirs() }
 
     // Navigation & Global Sheets
@@ -928,9 +932,9 @@ class InkordRepository(val appContext: Context) {
             }
         }
 
-        if (vaultFile.exists()) {
+        if (vaultFile.exists() || File(vaultFile.path + ".bak").exists()) {
             runCatching {
-                val root = JSONObject(vaultFile.readText(Charsets.UTF_8))
+                val root = JSONObject(atomicVault.readFully().toString(Charsets.UTF_8))
                 books.clear()
                 root.optJSONArray("books")?.let { arr ->
                     for (i in 0 until arr.length()) {
@@ -986,6 +990,10 @@ class InkordRepository(val appContext: Context) {
                     for (i in 0 until arr.length()) customFolders.add(arr.optString(i))
                 }
                 kitchenDishes.clear()
+                kitchenInitialized = root.has("kitchenDishes")
+                root.optJSONArray("deletedDishIds")?.let { arr -> for (i in 0 until arr.length()) deletedDishIds.add(arr.getString(i)) }
+                root.optJSONArray("deletedOrderIds")?.let { arr -> for (i in 0 until arr.length()) deletedOrderIds.add(arr.getString(i)) }
+                root.optJSONArray("deletedWishIds")?.let { arr -> for (i in 0 until arr.length()) deletedWishIds.add(arr.getString(i)) }
                 root.optJSONArray("kitchenDishes")?.let { arr ->
                     for (i in 0 until arr.length()) kitchenDishes.add(KitchenDish.fromJson(arr.getJSONObject(i)))
                 }
@@ -1005,11 +1013,16 @@ class InkordRepository(val appContext: Context) {
                 root.optJSONArray("calendarMarks")?.let { arr ->
                     for (i in 0 until arr.length()) CalendarMark.fromJson(arr.getJSONObject(i))?.let { calendarMarks.add(it) }
                 }
+            }.onFailure {
+                vaultHealthy = false
+                showToast("本地数据读取异常，已保留原文件，不会重建默认食谱")
             }
         }
 
-        migrateLegacyPlannerToRemindersIfNeeded()
-        seedDefaultsIfNeeded()
+        if (vaultHealthy) {
+            migrateLegacyPlannerToRemindersIfNeeded()
+            seedDefaultsIfNeeded()
+        }
         if (conversations.isEmpty()) {
             val first = AiConversation(title = "新对话", thinkingLevel = defaultThinkingLevel)
             conversations.add(first)
@@ -1045,15 +1058,16 @@ class InkordRepository(val appContext: Context) {
             ))
             changed = true
         }
-        if (kitchenDishes.isEmpty()) {
-            val now = System.currentTimeMillis()
+        if (!kitchenInitialized && kitchenDishes.isEmpty() && deletedDishIds.isEmpty()) {
+            kitchenInitialized = true
+            val now = 0L
             kitchenDishes.addAll(listOf(
                 KitchenDish("seed_dish_1", "番茄炒蛋", "家常菜", "番茄2个、鸡蛋3个、葱花、盐", "先炒蛋盛出，番茄炒出汁再回锅", true, null, now),
-                KitchenDish("seed_dish_2", "红烧排骨", "荤菜", "猪肋排500g、冰糖、生抽、姜片", "焯水炒糖色，小火焖40分钟", true, null, now - 1),
-                KitchenDish("seed_dish_3", "蒜蓉西兰花", "素菜", "西兰花1颗、大蒜5瓣、蚝油", "焯水1分钟后蒜末爆香快炒", false, null, now - 2),
-                KitchenDish("seed_dish_4", "红三剁", "家常菜", "猪肉末、番茄、红美人椒、蒜末", "云南经典下饭菜，酸辣开胃", true, null, now - 3),
-                KitchenDish("seed_dish_5", "紫菜蛋花汤", "汤羹", "紫菜、鸡蛋1个、虾皮、香油", "水开淋蛋液，出锅滴香油", false, null, now - 4),
-                KitchenDish("seed_dish_6", "扬州蛋炒饭", "主食", "隔夜米饭、鸡蛋、火腿丁、青豆", "大火快炒粒粒分明", false, null, now - 5)
+                KitchenDish("seed_dish_2", "红烧排骨", "荤菜", "猪肋排500g、冰糖、生抽、姜片", "焯水炒糖色，小火焖40分钟", true, null, now),
+                KitchenDish("seed_dish_3", "蒜蓉西兰花", "素菜", "西兰花1颗、大蒜5瓣、蚝油", "焯水1分钟后蒜末爆香快炒", false, null, now),
+                KitchenDish("seed_dish_4", "红三剁", "家常菜", "猪肉末、番茄、红美人椒、蒜末", "云南经典下饭菜，酸辣开胃", true, null, now),
+                KitchenDish("seed_dish_5", "紫菜蛋花汤", "汤羹", "紫菜、鸡蛋1个、虾皮、香油", "水开淋蛋液，出锅滴香油", false, null, now),
+                KitchenDish("seed_dish_6", "扬州蛋炒饭", "主食", "隔夜米饭、鸡蛋、火腿丁、青豆", "大火快炒粒粒分明", false, null, now)
             ))
             changed = true
         }
@@ -1087,12 +1101,23 @@ class InkordRepository(val appContext: Context) {
             })
             put("customFolders", JSONArray(customFolders))
             put("kitchenDishes", JSONArray().apply { kitchenDishes.forEach { put(it.toJson()) } })
+            put("deletedDishIds", JSONArray(deletedDishIds.toList()))
+            put("deletedOrderIds", JSONArray(deletedOrderIds.toList()))
+            put("deletedWishIds", JSONArray(deletedWishIds.toList()))
             put("kitchenOrders", JSONArray().apply { kitchenOrders.forEach { put(it.toJson()) } })
             put("kitchenWishes", JSONArray().apply { kitchenWishes.forEach { put(it.toJson()) } })
             put("memories", JSONArray().apply { memories.forEach { put(it.toJson()) } })
             put("calendarMarks", JSONArray().apply { calendarMarks.forEach { put(it.toJson()) } })
         }
-        runCatching { vaultFile.writeText(root.toString(), Charsets.UTF_8) }
+        if (!vaultHealthy) return
+        val stream = runCatching { atomicVault.startWrite() }.getOrElse { showToast("本地保存失败，旧数据已保留"); return }
+        try {
+            stream.write(root.toString().toByteArray(Charsets.UTF_8))
+            atomicVault.finishWrite(stream)
+        } catch (_: Exception) {
+            atomicVault.failWrite(stream)
+            showToast("本地保存失败，旧数据已保留")
+        }
         refreshHomeWidget()
     }
 
@@ -1635,15 +1660,42 @@ class InkordRepository(val appContext: Context) {
 
     // MARK: - Hub Sync Merge Helpers
 
-    fun applyMergedKitchen(dishes: List<KitchenDish>, orders: List<KitchenOrder>, wishes: List<KitchenWish>) {
-        val dMap = linkedMapOf<String, KitchenDish>()
-        kitchenDishes.filter { !deletedDishIds.contains(it.id) }.forEach { dMap[it.id] = it }
-        dishes.filter { !deletedDishIds.contains(it.id) }.forEach {
-            val prev = dMap[it.id]
-            if (prev == null || it.updatedAt >= prev.updatedAt) dMap[it.id] = it
+    fun applyMergedKitchen(dishes: List<KitchenDish>, orders: List<KitchenOrder>, wishes: List<KitchenWish>,
+                          remoteDeletedDishes: List<String> = emptyList(), remoteDeletedOrders: List<String> = emptyList(),
+                          remoteDeletedWishes: List<String> = emptyList(), authoritativeRecipes: Boolean = false,
+                          preserveLocalRecipes: Boolean = false) {
+        if (!vaultHealthy) return
+        if (!preserveLocalRecipes && authoritativeRecipes) {
+            val next = dishes.filter { it.id !in remoteDeletedDishes }.sortedByDescending { it.updatedAt }
+            if (next != kitchenDishes.toList() || remoteDeletedDishes.toSet() != deletedDishIds.toSet()) {
+                // Keep a private, recipe-only snapshot before replacing another device's local list.
+                val backup = JSONObject().put("dishes", JSONArray().apply { kitchenDishes.forEach { put(it.toJson()) } })
+                    .put("deletedDishIds", JSONArray(deletedDishIds.toList())).toString()
+                val backedUp = runCatching {
+                    val dir = File(appContext.filesDir, "kitchen-recovery").apply { mkdirs() }
+                    File(dir, UUID.randomUUID().toString() + ".json").writeText(backup, Charsets.UTF_8)
+                }.isSuccess
+                if (backedUp) {
+                    kitchenDishes.clear(); kitchenDishes.addAll(next)
+                    deletedDishIds.clear(); deletedDishIds.addAll(remoteDeletedDishes.distinct().takeLast(300))
+                } else showToast("本地食谱备份失败，已保留原食谱")
+            }
+        } else if (!preserveLocalRecipes) {
+            val allDeleted = (deletedDishIds + remoteDeletedDishes).distinct().takeLast(300)
+            deletedDishIds.clear(); deletedDishIds.addAll(allDeleted)
+            val dMap = linkedMapOf<String, KitchenDish>()
+            kitchenDishes.filter { !deletedDishIds.contains(it.id) }.forEach { dMap[it.id] = it }
+            dishes.filter { !deletedDishIds.contains(it.id) }.forEach {
+                val prev = dMap[it.id]
+                if (prev == null || it.updatedAt > prev.updatedAt) dMap[it.id] = it
+            }
+            kitchenDishes.clear(); kitchenDishes.addAll(dMap.values.sortedByDescending { it.updatedAt })
         }
-        kitchenDishes.clear(); kitchenDishes.addAll(dMap.values.sortedByDescending { it.updatedAt })
-
+        kitchenInitialized = true
+        val allDeletedOrders = (deletedOrderIds + remoteDeletedOrders).distinct().takeLast(300)
+        val allDeletedWishes = (deletedWishIds + remoteDeletedWishes).distinct().takeLast(300)
+        deletedOrderIds.clear(); deletedOrderIds.addAll(allDeletedOrders)
+        deletedWishIds.clear(); deletedWishIds.addAll(allDeletedWishes)
         val oMap = linkedMapOf<String, KitchenOrder>()
         kitchenOrders.filter { !deletedOrderIds.contains(it.id) }.forEach { oMap[it.id] = it }
         orders.filter { !deletedOrderIds.contains(it.id) }.forEach {

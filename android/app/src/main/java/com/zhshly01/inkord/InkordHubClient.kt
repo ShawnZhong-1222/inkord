@@ -400,7 +400,8 @@ object InkordHubApi {
             val res = InkordNetwork.request("${base(repo)}/api/v5/sync/pull", "GET", authHeaders(repo))
             val blobs = res.json()?.optJSONObject("blobs") ?: return false
             blobs.optJSONObject("kitchen")?.optJSONObject("payload")?.let { k ->
-                repo.applyMergedKitchen(parseDishes(k.optJSONArray("dishes")), parseOrders(k.optJSONArray("orders")), parseWishes(k.optJSONArray("wishes")))
+                repo.applyMergedKitchen(parseDishes(k.optJSONArray("dishes")), parseOrders(k.optJSONArray("orders")), parseWishes(k.optJSONArray("wishes")),
+                    preserveLocalRecipes = repo.activeFamily != null && repo.familyKitchenSync && repo.hubUser?.isOwner != true)
             }
             blobs.optJSONObject("vault")?.optJSONObject("payload")?.let { v ->
                 val arr = v.optJSONArray("entries")
@@ -543,19 +544,31 @@ object InkordHubApi {
                     repo.mergeRemoteSharedBook(bid, b.optString("name", "家庭账本"), b.optInt("budgetCents", 0), entList, delSet)
                 }
             }
-            if (repo.familyKitchenSync) {
+            if (repo.familyKitchenSync && repo.vaultHealthy) {
+                val localDishes = repo.kitchenDishes.toList()
+                val localDeleted = repo.deletedDishIds.toList()
+                var mayWrite = repo.hubUser?.isOwner == true
+                if (!mayWrite && fam.isOwner) {
+                    val check = InkordNetwork.request("${base(repo)}/api/v5/family/${fam.id}/kitchen", "GET", authHeaders(repo))
+                    mayWrite = check.json()?.optBoolean("canWriteRecipes", false) == true
+                }
                 val payload = JSONObject().apply {
-                    put("dishes", JSONArray().apply { repo.kitchenDishes.forEach { put(it.toJson()) } })
+                    put("dishes", JSONArray().apply { if (mayWrite) localDishes.forEach { put(it.toJson()) } })
                     put("orders", JSONArray().apply { repo.kitchenOrders.forEach { put(it.toJson()) } })
                     put("wishes", JSONArray().apply { repo.kitchenWishes.forEach { put(it.toJson()) } })
-                    put("deletedDishIds", JSONArray(repo.deletedDishIds))
+                    put("deletedDishIds", JSONArray(if (mayWrite) localDeleted else emptyList<String>()))
                     put("deletedOrderIds", JSONArray(repo.deletedOrderIds))
                     put("deletedWishIds", JSONArray(repo.deletedWishIds))
                 }
                 val kRes = InkordNetwork.request("${base(repo)}/api/v5/family/${fam.id}/kitchen/sync", "POST", authHeaders(repo), payload.toString())
                 kRes.json()?.let { j ->
-                    if (j.optBoolean("ok")) {
-                        repo.applyMergedKitchen(parseDishes(j.optJSONArray("dishes")), parseOrders(j.optJSONArray("orders")), parseWishes(j.optJSONArray("wishes")))
+                    if (j.optBoolean("ok") && j.optJSONArray("dishes") != null && repo.activeFamily?.id == fam.id) {
+                        fun ids(key: String): List<String> = j.optJSONArray(key)?.let { arr -> (0 until arr.length()).map { arr.getString(it) } } ?: emptyList()
+                        val authority = j.optString("recipeAuthority") == "owner"
+                        val edited = mayWrite && (repo.kitchenDishes.toList() != localDishes || repo.deletedDishIds.toList() != localDeleted)
+                        repo.applyMergedKitchen(parseDishes(j.optJSONArray("dishes")), parseOrders(j.optJSONArray("orders")), parseWishes(j.optJSONArray("wishes")),
+                            ids("deletedDishIds"), ids("deletedOrderIds"), ids("deletedWishIds"),
+                            authoritativeRecipes = authority, preserveLocalRecipes = edited || (!mayWrite && !authority))
                     }
                 }
             }

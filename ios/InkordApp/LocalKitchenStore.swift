@@ -176,15 +176,15 @@ struct LocalKitchenPayload: Codable, Equatable {
     var deletedWishIds: [String]
 
     static func defaultSeeded() -> LocalKitchenPayload {
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let now: Int64 = 0
         return LocalKitchenPayload(
             dishes: [
                 LocalKitchenDish(id: "seed_dish_1", name: "番茄炒蛋", category: "家常菜", ingredients: "番茄2个、鸡蛋3个、葱花、盐、少许白糖", notes: "先炒蛋盛出，番茄炒出汁再回锅", favorite: true, updatedAt: now),
-                LocalKitchenDish(id: "seed_dish_2", name: "红烧排骨", category: "荤菜", ingredients: "猪肋排500g、冰糖、生抽、老抽、姜片、八角", notes: "焯水后炒糖色，小火焖40分钟收汁", favorite: true, updatedAt: now - 1),
-                LocalKitchenDish(id: "seed_dish_3", name: "蒜蓉西兰花", category: "素菜", ingredients: "西兰花1颗、大蒜5瓣、蚝油、盐", notes: "焯水1分钟捞出，蒜末爆香快炒", favorite: false, updatedAt: now - 2),
-                LocalKitchenDish(id: "seed_dish_4", name: "红三剁", category: "家常菜", ingredients: "猪肉末、番茄、红美人椒、蒜末、生抽", notes: "云南经典下饭菜，酸辣开胃", favorite: true, updatedAt: now - 3),
-                LocalKitchenDish(id: "seed_dish_5", name: "紫菜蛋花汤", category: "汤羹", ingredients: "紫菜、鸡蛋1个、虾皮、香油、葱花", notes: "水开淋蛋液，出锅滴香油", favorite: false, updatedAt: now - 4),
-                LocalKitchenDish(id: "seed_dish_6", name: "扬州蛋炒饭", category: "主食", ingredients: "隔夜米饭、鸡蛋、火腿丁、胡萝卜、青豆", notes: "大火快炒粒粒分明", favorite: false, updatedAt: now - 5)
+                LocalKitchenDish(id: "seed_dish_2", name: "红烧排骨", category: "荤菜", ingredients: "猪肋排500g、冰糖、生抽、老抽、姜片、八角", notes: "焯水后炒糖色，小火焖40分钟收汁", favorite: true, updatedAt: now),
+                LocalKitchenDish(id: "seed_dish_3", name: "蒜蓉西兰花", category: "素菜", ingredients: "西兰花1颗、大蒜5瓣、蚝油、盐", notes: "焯水1分钟捞出，蒜末爆香快炒", favorite: false, updatedAt: now),
+                LocalKitchenDish(id: "seed_dish_4", name: "红三剁", category: "家常菜", ingredients: "猪肉末、番茄、红美人椒、蒜末、生抽", notes: "云南经典下饭菜，酸辣开胃", favorite: true, updatedAt: now),
+                LocalKitchenDish(id: "seed_dish_5", name: "紫菜蛋花汤", category: "汤羹", ingredients: "紫菜、鸡蛋1个、虾皮、香油、葱花", notes: "水开淋蛋液，出锅滴香油", favorite: false, updatedAt: now),
+                LocalKitchenDish(id: "seed_dish_6", name: "扬州蛋炒饭", category: "主食", ingredients: "隔夜米饭、鸡蛋、火腿丁、胡萝卜、青豆", notes: "大火快炒粒粒分明", favorite: false, updatedAt: now)
             ],
             orders: [],
             wishes: [],
@@ -192,6 +192,19 @@ struct LocalKitchenPayload: Codable, Equatable {
             deletedOrderIds: [],
             deletedWishIds: []
         )
+    }
+}
+
+extension LocalKitchenPayload {
+    private enum CodingKeys: String, CodingKey { case dishes, orders, wishes, deletedDishIds, deletedOrderIds, deletedWishIds }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        dishes = try c.decode([LocalKitchenDish].self, forKey: .dishes)
+        orders = try c.decodeIfPresent([LocalKitchenOrder].self, forKey: .orders) ?? []
+        wishes = try c.decodeIfPresent([LocalKitchenWish].self, forKey: .wishes) ?? []
+        deletedDishIds = try c.decodeIfPresent([String].self, forKey: .deletedDishIds) ?? []
+        deletedOrderIds = try c.decodeIfPresent([String].self, forKey: .deletedOrderIds) ?? []
+        deletedWishIds = try c.decodeIfPresent([String].self, forKey: .deletedWishIds) ?? []
     }
 }
 
@@ -210,6 +223,7 @@ final class LocalKitchenStore: ObservableObject {
     @Published var deletedWishIds: [String] = []
 
     let fileURL: URL
+    @Published private(set) var storageIssue = false
 
     init(fileURL: URL? = nil) {
         if let fileURL {
@@ -247,6 +261,12 @@ final class LocalKitchenStore: ObservableObject {
             self.deletedWishIds = decoded.deletedWishIds
             return
         }
+        if FileManager.default.fileExists(atPath: fileURL.path) {
+            // An unreadable existing file is not a fresh install. Never overwrite
+            // it with demo recipes. A shared-server read can recover the menu.
+            storageIssue = true
+            return
+        }
         let seeded = LocalKitchenPayload.defaultSeeded()
         self.dishes = seeded.dishes
         self.orders = seeded.orders
@@ -258,6 +278,7 @@ final class LocalKitchenStore: ObservableObject {
     }
 
     func save() {
+        guard !storageIssue else { return }
         let payload = currentPayload()
         guard let data = try? JSONEncoder().encode(payload) else { return }
         try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -418,22 +439,49 @@ final class LocalKitchenStore: ObservableObject {
 
     // MARK: - LWW Family / Cloud Merge
 
-    func applySyncedPayload(_ remote: LocalKitchenPayload) {
-        let delD = Set(deletedDishIds).union(remote.deletedDishIds)
+    // Preserve the local recipe list before replacing it with the owner's published list.
+    // No personal recipes are uploaded by this backup.
+    private func preserveRecipeRecoveryCopy() -> Bool {
+        do {
+            let directory = fileURL.deletingLastPathComponent().appendingPathComponent("kitchen-recovery", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let dest = directory.appendingPathComponent(UUID().uuidString + ".json")
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                try FileManager.default.copyItem(at: fileURL, to: dest)
+            } else {
+                try JSONEncoder().encode(currentPayload()).write(to: dest, options: .atomic)
+            }
+            return true
+        } catch { return false }
+    }
+
+    @discardableResult
+    func applySyncedPayload(_ remote: LocalKitchenPayload, authoritativeRecipes: Bool = false, preserveLocalRecipes: Bool = false) -> Bool {
+        let replacing = authoritativeRecipes && !preserveLocalRecipes
+        let nextDishes = remote.dishes.sorted { $0.updatedAt > $1.updatedAt }
+        if replacing && (dishes != nextDishes || Set(deletedDishIds) != Set(remote.deletedDishIds) || storageIssue) {
+            guard preserveRecipeRecoveryCopy() else { return false }
+            storageIssue = false
+        }
+        let delD = replacing ? Set(remote.deletedDishIds) : Set(deletedDishIds).union(remote.deletedDishIds)
         let delO = Set(deletedOrderIds).union(remote.deletedOrderIds)
         let delW = Set(deletedWishIds).union(remote.deletedWishIds)
 
-        self.dishes = mergeByTimestamp(local: dishes, remote: remote.dishes, deleted: delD, id: \.id, ts: \.updatedAt)
-            .sorted { $0.updatedAt > $1.updatedAt }
+        if !preserveLocalRecipes {
+            self.dishes = replacing ? nextDishes.filter { !delD.contains($0.id) }
+                : mergeByTimestamp(local: dishes, remote: remote.dishes, deleted: delD, id: \.id, ts: \.updatedAt)
+                    .sorted { $0.updatedAt > $1.updatedAt }
+        }
         self.orders = mergeByTimestamp(local: orders, remote: remote.orders, deleted: delO, id: \.id, ts: \.updatedAt)
             .sorted { $0.createdAt > $1.createdAt }
         self.wishes = mergeByTimestamp(local: wishes, remote: remote.wishes, deleted: delW, id: \.id, ts: \.updatedAt)
             .sorted { $0.createdAt > $1.createdAt }
 
-        self.deletedDishIds = Array(delD.prefix(300))
+        if !preserveLocalRecipes { self.deletedDishIds = Array(delD.sorted().prefix(300)) }
         self.deletedOrderIds = Array(delO.prefix(300))
         self.deletedWishIds = Array(delW.prefix(300))
         save()
+        return !storageIssue
     }
 
     private func mergeByTimestamp<T>(

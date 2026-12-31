@@ -188,6 +188,8 @@ private struct HubFamilyBookSyncResponse: Codable {
 private struct HubFamilyKitchenResponse: Codable {
     let ok: Bool?
     let version: Int?
+    let recipeAuthority: String?
+    let canWriteRecipes: Bool?
     let dishes: [LocalKitchenDish]?
     let orders: [LocalKitchenOrder]?
     let wishes: [LocalKitchenWish]?
@@ -900,7 +902,7 @@ final class InkordHubManager: ObservableObject {
                 restoredAny = true
             }
             if let k = decoded.blobs?.kitchen?.payload {
-                engine.kitchenStore.applySyncedPayload(k)
+                engine.kitchenStore.applySyncedPayload(k, preserveLocalRecipes: activeFamily != nil && familyKitchenSyncEnabled && currentUser?.isOwner != true)
                 engine.refreshLocalWidgetSummary()
                 restoredAny = true
             }
@@ -1197,20 +1199,39 @@ final class InkordHubManager: ObservableObject {
         defer { isSyncing = false }
         do {
             let local = kitchen.currentPayload()
-            let body = try JSONEncoder().encode(local)
+            var canWrite = currentUser?.isOwner == true
+            if !canWrite && fam.isOwner {
+                let check = try makeRequest(path: "/api/v5/family/\(fam.id)/kitchen", method: "GET")
+                let (checkData, checkResp) = try await session.data(for: check)
+                if (checkResp as? HTTPURLResponse)?.statusCode == 200 {
+                    canWrite = (try? JSONDecoder().decode(HubFamilyKitchenResponse.self, from: checkData))?.canWriteRecipes == true
+                }
+            }
+            canWrite = canWrite && !kitchen.storageIssue
+            var outgoing = local
+            if !canWrite { outgoing.dishes = []; outgoing.deletedDishIds = [] }
+            let body = try JSONEncoder().encode(outgoing)
             let req = try makeRequest(path: "/api/v5/family/\(fam.id)/kitchen/sync", method: "POST", body: body)
             let (data, resp) = try await session.data(for: req)
             if (resp as? HTTPURLResponse)?.statusCode == 200,
-               let decoded = try? JSONDecoder().decode(HubFamilyKitchenResponse.self, from: data) {
+               let decoded = try? JSONDecoder().decode(HubFamilyKitchenResponse.self, from: data),
+               decoded.ok == true, let dishes = decoded.dishes, activeFamily?.id == fam.id {
                 let merged = LocalKitchenPayload(
-                    dishes: decoded.dishes ?? [],
+                    dishes: dishes,
                     orders: decoded.orders ?? [],
                     wishes: decoded.wishes ?? [],
                     deletedDishIds: decoded.deletedDishIds ?? [],
                     deletedOrderIds: decoded.deletedOrderIds ?? [],
                     deletedWishIds: decoded.deletedWishIds ?? []
                 )
-                kitchen.applySyncedPayload(merged)
+                let editedDuringRequest = canWrite && (kitchen.dishes != local.dishes || kitchen.deletedDishIds != local.deletedDishIds)
+                let authority = decoded.recipeAuthority == "owner"
+                // On an old server, never replace a member's recipes from an unverified merged snapshot.
+                let keepLocal = editedDuringRequest || (!canWrite && !authority)
+                guard kitchen.applySyncedPayload(merged, authoritativeRecipes: authority, preserveLocalRecipes: keepLocal) else {
+                    if !silent { engine.showToast("本地食谱无法安全备份，已保留原数据") }
+                    return
+                }
                 engine.refreshLocalWidgetSummary()
                 lastSyncAt = Date()
                 if !silent { engine.showToast("已同步家庭小厨房") }

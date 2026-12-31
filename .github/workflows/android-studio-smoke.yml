@@ -28,10 +28,14 @@ jobs:
         run: |
           set -euo pipefail
           sudo chmod 666 /dev/kvm
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager 'system-images;android-35;google_apis;x86_64'
-          echo no | avdmanager create avd --name inkord_smoke --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-          nohup emulator -avd inkord_smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)"
+          AVDMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name avdmanager -type f | sort -V | tail -1)"
+          test -x "$SDKMANAGER" && test -x "$AVDMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" 'system-images;android-35;google_apis;x86_64' 'emulator' 'platform-tools'
+          printf 'no\n' | "$AVDMANAGER" create avd --name inkord_smoke --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          nohup "$SDK_ROOT/emulator/emulator" -avd inkord_smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
           timeout 300 adb wait-for-device
           timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == "1" ]]; do sleep 3; done'
           adb shell input keyevent 82
