@@ -78,6 +78,10 @@ jobs:
           KS_PATH="$RUNNER_TEMP/inkord-release.jks"
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$KS_PATH"
+            DETECTED_ALIAS="$(keytool -list -keystore "$KS_PATH" -storepass "$KS_PASS" 2>/dev/null | awk -F',' '/PrivateKeyEntry/ {print $1; exit}' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true)"
+            if [ -n "$DETECTED_ALIAS" ] && [ "$DETECTED_ALIAS" != "$KEY_ALIAS" ]; then
+              keytool -changealias -keystore "$KS_PATH" -storepass "$KS_PASS" -alias "$DETECTED_ALIAS" -destalias "$KEY_ALIAS"
+            fi
             echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
             echo "ANDROID_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
