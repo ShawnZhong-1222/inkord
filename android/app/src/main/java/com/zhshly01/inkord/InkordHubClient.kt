@@ -98,7 +98,7 @@ object InkordHubApi {
                         setRequestProperty("Accept", "text/event-stream")
                     }
                     if (conn.responseCode == 200) {
-                        withContext(Dispatchers.Main) { repo.isRealtimeConnected = true }
+                        withContext(Dispatchers.Main) { repo.isRealtimeConnected = true; loadDirectFamilyReminders(repo) }
                         BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
                             var curEvent = ""
                             while (isActive) {
@@ -131,6 +131,12 @@ object InkordHubApi {
                                         }
                                     }
                                     curEvent = ""
+                                } else if (trimmed.startsWith("data:") && curEvent == "family_reminder") {
+                                    withContext(Dispatchers.Main) {
+                                        loadDirectFamilyReminders(repo)
+                                        repo.showToast("家庭互发提醒已更新")
+                                    }
+                                    curEvent = ""
                                 } else if (trimmed.startsWith("data:") && curEvent == "app_update") {
                                     withContext(Dispatchers.Main) {
                                         repo.promptedUpdateBuildInSession = 0
@@ -150,6 +156,61 @@ object InkordHubApi {
                 delay(5000)
             }
         }
+    }
+
+    // Point-to-point reminders: authenticated explicit sends, no personal vault writes.
+    suspend fun loadDirectFamilyReminders(repo: InkordRepository, more: Boolean = false) {
+        val fam = repo.activeFamily
+        val uid = repo.hubUser?.id
+        if (!repo.isLoggedIn || fam == null || uid == null) {
+            repo.directFamilyReminderRows.clear(); repo.directFamilyReminderContext = ""; repo.directFamilyReminderHasMore = false
+            return
+        }
+        val key = "$uid:${fam.id}"
+        if (repo.directFamilyReminderContext != key) {
+            repo.directFamilyReminderRows.clear(); repo.directFamilyReminderContext = key; repo.directFamilyReminderHasMore = false
+        }
+        val generation = ++repo.directReminderLoadGeneration
+        val offset = if (more) repo.directFamilyReminderRows.size else 0
+        try {
+            val res = InkordNetwork.request("${base(repo)}/api/v5/family/${fam.id}/reminders?limit=100&offset=$offset","GET",authHeaders(repo))
+            if (repo.hubUser?.id != uid || repo.activeFamily?.id != fam.id || repo.directReminderLoadGeneration != generation) return
+            val data=res.json()
+            val arr=data?.optJSONArray("items")
+            if (res.code != 200 || data?.optBoolean("ok") != true || arr==null) {
+                repo.directFamilyReminderError=data?.optString("error","家庭提醒暂不可用") ?: "家庭提醒暂不可用";return
+            }
+            val items=List(arr.length()){ DirectFamilyReminder.fromJson(arr.getJSONObject(it)) }
+            val next=(if(more) repo.directFamilyReminderRows.toList()+items else items).associateBy { it.id }.values.sortedByDescending { it.createdAt }
+            repo.directFamilyReminderRows.clear();repo.directFamilyReminderRows.addAll(next)
+            repo.directFamilyReminderHasMore=data.optBoolean("hasMore")
+            repo.directFamilyReminderError=""
+        } catch (_: Exception) {
+            if(repo.directReminderLoadGeneration==generation) repo.directFamilyReminderError="网络异常，保留上次提醒记录；请刷新"
+        }
+    }
+
+    suspend fun sendDirectFamilyReminder(repo: InkordRepository, recipientId: String, title: String, note: String, dueDate: String, dueTime: String, clientId: String): Pair<Boolean,String> {
+        val fam=repo.activeFamily ?: return false to "请先加入家庭"
+        val uid=repo.hubUser?.id ?: return false to "请先登录"
+        if (!repo.isLoggedIn || fam.members.none { it.userId==recipientId && it.userId!=uid }) return false to "请选择同一家庭的其他成员"
+        return try {
+            val payload=JSONObject().put("recipientId",recipientId).put("title",title).put("note",note).put("dueDate",dueDate).put("dueTime",dueTime).put("clientId",clientId)
+            val response=InkordNetwork.request("${base(repo)}/api/v5/family/${fam.id}/reminders","POST",authHeaders(repo),payload.toString())
+            if(repo.hubUser?.id!=uid || repo.activeFamily?.id!=fam.id) return false to "账号或家庭已切换，请核对记录"
+            if(response.code==200 && response.json()?.optBoolean("ok")==true) { loadDirectFamilyReminders(repo); true to "已发送提醒" }
+            else false to (response.json()?.optString("error","发送失败") ?: "发送失败")
+        } catch(_:Exception) { loadDirectFamilyReminders(repo);false to "发送结果未确认，先核对发送记录；原编号保留，可重试" }
+    }
+
+    suspend fun completeDirectFamilyReminder(repo: InkordRepository,item: DirectFamilyReminder): Pair<Boolean,String> {
+        val fam=repo.activeFamily ?: return false to "请先加入家庭"
+        if(repo.hubUser?.id!=item.recipientId) return false to "只有接收方可完成"
+        return try {
+            val response=InkordNetwork.request("${base(repo)}/api/v5/family/${fam.id}/reminders/${item.id}/complete","POST",authHeaders(repo),"{}")
+            if(response.code==200 && response.json()?.optBoolean("ok")==true){loadDirectFamilyReminders(repo);true to "已完成"}
+            else false to (response.json()?.optString("error","完成失败") ?: "完成失败")
+        } catch(_:Exception){loadDirectFamilyReminders(repo);false to "结果未确认，请刷新核对"}
     }
 
     suspend fun sendWorkbenchActivity(repo: InkordRepository, zone: String, detailText: String, coarseText: String, actorKind: String = "me") {
@@ -962,6 +1023,11 @@ object InkordAndroidAgent {
         put(tool("wiki_read", "按文档 ID 或标题读取本地文档全文", JSONObject().put("id", prop("string", "文档 ID 或标题")), listOf("id")))
         put(tool("wiki_write", "新建或更新本地知识库 Markdown 笔记", JSONObject().put("title", prop("string", "标题")).put("folder", prop("string", "文件夹")).put("content", prop("string", "Markdown 内容")), listOf("title", "content")))
         put(tool("wiki_update_meta", "修改知识库文档标题、文件夹或追加批注", JSONObject().put("id", prop("string", "ID或标题")).put("folder", prop("string", "目标文件夹")).put("appendNote", prop("string", "追加批注")), listOf("id")))
+        put(tool("reminder_send_family", "仅在用户明确要求给家庭成员发送提醒时调用。准备独立家庭提醒确认页，用户点击发送后才发送，不修改私人提醒列表。", JSONObject().apply {
+            put("recipient",prop("string","家庭成员姓名，仅有一个其他成员时可省略"));put("title",prop("string","提醒标题"))
+            put("note",prop("string","可选备注"));put("dueDate",prop("string","可选日期 YYYY-MM-DD"));put("dueTime",prop("string","可选时间 HH:mm"))
+        },listOf("title")))
+        put(tool("reminder_family_status", "查看本人发出及收到的家庭提醒与完成状态，不读取任何其他人的私人提醒", JSONObject()))
         put(tool("reminder_add", "新建一条提醒事项（已合并旧待办与日程），支持日期、具体时间与每 N 天循环重复（如每 3 天、每 7 天）", JSONObject().apply {
             put("title", prop("string", "提醒标题"))
             put("listName", prop("string", "可选清单名，默认 提醒事项"))
@@ -1527,6 +1593,26 @@ object InkordAndroidAgent {
                     val nextContent = if (append.isNotEmpty()) "${doc.content}\n\n---\n### AI 批注 (${InkFmt.todayString()})\n$append" else doc.content
                     repo.upsertWiki(doc.id, doc.title, nextFolder, doc.tags, nextContent, doc.format)
                     true to """{"ok":true}"""
+                }
+                "reminder_send_family" -> {
+                    if (!repo.isLoggedIn || repo.activeFamily == null) false to """{"error":"请先登录并加入家庭"}"""
+                    else {
+                        val title=args.optString("title").trim()
+                        if(title.isEmpty() || title.length>160) false to """{"error":"提醒标题为空或过长"}"""
+                        else {
+                            repo.familyReminderDraft=DirectFamilyReminderDraft(args.optString("recipient"),title,args.optString("note"),args.optString("dueDate"),args.optString("dueTime"))
+                            repo.showFamilyReminderCenter=true
+                            true to """{"status":"draft","message":"已打开家庭提醒确认页，尚未发送，请用户核对并点击发送"}"""
+                        }
+                    }
+                }
+                "reminder_family_status" -> {
+                    InkordHubApi.loadDirectFamilyReminders(repo)
+                    if(repo.directFamilyReminderError.isNotBlank()) false to JSONObject().put("error",repo.directFamilyReminderError).toString()
+                    else {
+                        val rows=JSONArray().apply{repo.visibleDirectFamilyReminders.take(60).forEach { r -> put(JSONObject().put("title",r.title).put("sender",r.senderName).put("recipient",r.recipientName).put("dueDate",r.dueDate).put("dueTime",r.dueTime).put("done",r.done)) }}
+                        true to JSONObject().put("items",rows).put("hasMore",repo.directFamilyReminderHasMore).toString()
+                    }
                 }
                 "reminder_add" -> {
                     val rep = args.optInt("repeatEveryDays", 0)

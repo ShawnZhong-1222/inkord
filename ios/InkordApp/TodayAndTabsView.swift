@@ -142,6 +142,9 @@ struct InkordMainView: View {
         .animation(.easeInOut(duration: 0.2), value: engine.toastMessage)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: engine.studioPanel)
         .background(GlobalKeyboardDismissInstaller())
+        .sheet(isPresented: $hub.showFamilyReminderCenter) {
+            FamilyDirectRemindersView(hub: hub)
+        }
         .sheet(isPresented: $engine.showGlobalSettings) {
             GlobalSettingsView(engine: engine, agent: agent)
                 .preferredColorScheme(engine.appearanceMode.preferredColorScheme)
@@ -400,6 +403,20 @@ struct TodayNativeView: View {
                 .padding(.vertical, 8)
                 .background(StudioBrickPaper())
 
+                if hub.isLoggedIn && hub.activeFamily != nil {
+                    Button {
+                        hub.showFamilyReminderCenter = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "paperplane")
+                            Text("家庭提醒 · 发给对方 / 收到的提醒")
+                            Spacer()
+                            let count = hub.visibleDirectFamilyReminders.filter { $0.recipientId == hub.currentUser?.id && !$0.done }.count
+                            if count > 0 { Text("\(count) 项待完成").font(.caption.weight(.bold)) }
+                            Image(systemName: "chevron.right")
+                        }.font(.subheadline.weight(.semibold)).padding(12).studioTile()
+                    }.buttonStyle(.plain).padding(.horizontal,14).padding(.bottom,6)
+                }
                 switch engine.todaySubSection {
                 case .reminders:
                     RemindersNativeView(engine: engine, embedded: true)

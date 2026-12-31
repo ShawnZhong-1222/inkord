@@ -42,6 +42,16 @@ def run():
     tap('扩大对话区域');wait_for('显示工作室');assert len(nodes('设置')) == 1
     tap('显示工作室');wait_for('墨序 · 工作室')
     assert len(nodes('设置')) == 1
+    tap('设置');wait_for('全局设置')
+    for _ in range(14):
+        if nodes('连接中心'):break
+        adb('shell','input','swipe','390','1450','390','350','350')
+        time.sleep(.15)
+    n=wait_for('连接中心')
+    y2=int(re.findall(r'\d+',n.get('bounds'))[-1])
+    im=snapshot('settings-bottom')
+    assert y2 < im.height-36, 'last settings row is behind system navigation'
+    tap('完成');wait_for('墨序 · 工作室')
     for label in ['今天','记账','知识库','小厨房']: room_back(label)
     tap('静态画面');wait_for('像素工作室静态画面');assert_scene('native-fallback')
     for label in ['今天','记账']: room_back(label)

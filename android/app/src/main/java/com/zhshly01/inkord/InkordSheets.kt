@@ -208,8 +208,10 @@ fun AccountCenterSheet(repo: InkordRepository, onDismiss: () -> Unit) {
         repo.showToast("已复制：$txt")
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Scaffold(
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding(),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 CenterAlignedTopAppBar(
                     title = { Text("登录中心", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
@@ -222,6 +224,7 @@ fun AccountCenterSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(pad)
+                    .consumeWindowInsets(pad)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -677,8 +680,10 @@ fun GlobalSettingsSheet(repo: InkordRepository, onDismiss: () -> Unit) {
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Scaffold(
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding(),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 CenterAlignedTopAppBar(
                     title = { Text("全局设置", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
@@ -695,6 +700,7 @@ fun GlobalSettingsSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(pad)
+                    .consumeWindowInsets(pad)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1069,6 +1075,8 @@ fun GlobalSettingsSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                         )
                     }
                 }
+                // Scrollable bottom buffer keeps the final status fully above gesture navigation.
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -1106,8 +1114,10 @@ fun LedgerComposerSheet(repo: InkordRepository, onDismiss: () -> Unit) {
     var note by remember { mutableStateOf("") }
     var dayStr by remember { mutableStateOf(InkFmt.todayString()) }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Scaffold(
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding(),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 CenterAlignedTopAppBar(
                     title = { Text("记一笔", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
@@ -1136,6 +1146,7 @@ fun LedgerComposerSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(pad)
+                    .consumeWindowInsets(pad)
                     .verticalScroll(rememberScrollState())
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1269,8 +1280,10 @@ fun InlinePdfViewerSheet(file: File, title: String, onDismiss: () -> Unit) {
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Scaffold(
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding(),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 TopAppBar(
                     title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp, fontWeight = FontWeight.Bold) },

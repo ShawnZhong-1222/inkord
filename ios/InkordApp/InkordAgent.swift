@@ -489,7 +489,7 @@ enum AgentStreamHelpers {
 enum InkordAgentTools {
     static let readOnlyTools: Set<String> = [
         "web_search", "web_fetch", "get_today_overview", "ledger_query",
-        "reminders_list", "calendar_list_events", "calendar_list_marks",
+        "reminders_list", "reminder_send_family", "reminder_family_status", "calendar_list_events", "calendar_list_marks",
         "wiki_list", "wiki_search", "wiki_outline", "wiki_read", "navigate_app",
         "memory_save", "memory_delete",
         "kitchen_list_dishes", "image_inspect_attached"
@@ -507,6 +507,8 @@ enum InkordAgentTools {
         case "ledger_delete": return "删除账单"
         case "reminders_list": return "查看系统提醒"
         case "reminder_add": return "新建系统提醒"
+        case "reminder_send_family": return "准备互发提醒"
+        case "reminder_family_status": return "查看家庭提醒状态"
         case "calendar_list_events": return "查询系统日历"
         case "calendar_add_event": return "新建系统日历日程"
         case "calendar_list_marks": return "查询墨序行事历与排班"
@@ -562,6 +564,14 @@ enum InkordAgentTools {
             tool("reminders_list", "查看统一的「提醒事项」列表（含日期、具体时间与循环周期）", [
                 "onlyOpen": prop("boolean", "可选，true 仅看未完成，默认 true")
             ]),
+            tool("reminder_send_family", "仅在用户明确要求给家庭成员发提醒时调用。准备独立家庭提醒确认页，用户点击发送后才发送，不修改私人提醒列表。", [
+                "recipient": prop("string", "家庭成员姓名；仅有一个其他成员时可省略"),
+                "title": prop("string", "要发给对方的简短提醒标题"),
+                "note": prop("string", "可选备注"),
+                "dueDate": prop("string", "可选日期 YYYY-MM-DD"),
+                "dueTime": prop("string", "可选时间 HH:mm，需有日期")
+            ], required: ["title"]),
+            tool("reminder_family_status", "查看本人发给家庭成员或收到的提醒及对方是否完成，不读取任何其他人的私人待办", [:]),
             tool("reminder_add", "新建一条提醒事项（已合并旧今日待办/日程），支持设置日期、具体时间（到点推送通知）与每 N 天循环重复（如每 3 天、每 7 天）", [
                 "title": prop("string", "提醒标题"),
                 "listName": prop("string", "可选，清单名，默认 提醒事项"),
@@ -2031,6 +2041,18 @@ final class InkordAgentController: ObservableObject {
             }
             return (true, toJSON(["count": rows.count, "items": rows]))
 
+        case "reminder_send_family":
+            guard engine.hub.isLoggedIn, engine.hub.activeFamily != nil else { return (false, #"{"error":"请先登录并加入家庭"}"#) }
+            let title = (args["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty, title.count <= 160 else { return (false, #"{"error":"提醒标题为空或过长"}"#) }
+            engine.hub.familyReminderDraft = HubDirectReminderDraft(recipient: args["recipient"] as? String ?? "", title: title, note: args["note"] as? String ?? "", dueDate: args["dueDate"] as? String ?? "", dueTime: args["dueTime"] as? String ?? "")
+            engine.hub.showFamilyReminderCenter = true
+            return (true, toJSON(["status":"draft", "message":"已打开家庭提醒确认页，尚未发送；请用户核对并点击发送"]))
+        case "reminder_family_status":
+            await engine.hub.loadDirectFamilyReminders()
+            if !engine.hub.directFamilyReminderError.isEmpty { return (false, toJSON(["error":engine.hub.directFamilyReminderError])) }
+            let rows = engine.hub.visibleDirectFamilyReminders.prefix(60).map { ["title":$0.title,"sender":$0.senderName,"recipient":$0.recipientName,"dueDate":$0.dueDate,"dueTime":$0.dueTime,"done":$0.done] as [String: Any] }
+            return (true,toJSON(["items":rows,"hasMore":engine.hub.directFamilyReminderHasMore]))
         case "reminder_add":
             guard let title = args["title"] as? String, !title.isEmpty else { return (false, #"{"error":"缺少标题"}"#) }
             let listName = (args["listName"] as? String) ?? "提醒事项"

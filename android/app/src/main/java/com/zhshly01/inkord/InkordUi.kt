@@ -196,6 +196,7 @@ fun InkordAppRoot(repo: InkordRepository) {
         }
 
         if (repo.showAccountCenter) AccountCenterSheet(repo = repo, onDismiss = { repo.showAccountCenter = false })
+        if (repo.showFamilyReminderCenter) FamilyDirectRemindersSheet(repo) { repo.showFamilyReminderCenter = false }
         if (repo.showGlobalSettings) GlobalSettingsSheet(repo = repo, onDismiss = { repo.showGlobalSettings = false })
 
         val updateRel = repo.latestAndroidRelease
@@ -378,6 +379,12 @@ private fun TodayScreen(repo: InkordRepository) {
             }
         )
 
+        if (repo.isLoggedIn && repo.activeFamily != null) {
+            val count=repo.visibleDirectFamilyReminders.count { it.recipientId==repo.hubUser?.id && !it.done }
+            OutlinedButton(onClick={repo.showFamilyReminderCenter=true}, shape=StudioPixel, modifier=Modifier.fillMaxWidth().padding(horizontal=14.dp).heightIn(min=44.dp)) {
+                Text("家庭提醒 · 发给对方 / 收到的提醒" + if(count>0) " ($count)" else "",fontSize=12.sp)
+            }
+        }
         InkSegmentedControl(
             items = listOf("概览", "提醒事项 (${openRems.size})", "日历"),
             selectedIndex = repo.todaySubTab,

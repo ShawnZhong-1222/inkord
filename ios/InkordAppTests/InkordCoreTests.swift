@@ -1326,6 +1326,17 @@ final class InkordCoreTests: XCTestCase {
         XCTAssertFalse(unreadable.storageIssue)
     }
 
+    func testDirectFamilyReminderReceiptDecoding() throws {
+        let json = """
+        {"id":"fr_test","senderId":"sender","recipientId":"recipient","senderName":"发送者","recipientName":"接收者","title":"合成提醒","note":"合成备注","dueDate":"2027-01-02","dueTime":"18:30","createdAt":1000,"completedAt":2000,"done":true}
+        """
+        let item = try JSONDecoder().decode(HubDirectReminder.self, from: Data(json.utf8))
+        XCTAssertEqual(item.senderId,"sender")
+        XCTAssertEqual(item.recipientId,"recipient")
+        XCTAssertTrue(item.done)
+        XCTAssertEqual(item.completedAt,2000)
+    }
+
     func testParcelSMSParserAndShoppingListAndContextBudget() {
         let sms = "【菜鸟驿站】凭3-2-1048到阳光小区南门菜鸟驿站取件，有问题请联系13800000000"
         let parsed = ParcelSMSParser.parse(sms)

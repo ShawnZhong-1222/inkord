@@ -69,6 +69,36 @@ struct HubUser: Codable, Equatable, Identifiable {
     }
 }
 
+struct HubDirectReminder: Codable, Equatable, Identifiable {
+    let id: String
+    let senderId: String
+    let recipientId: String
+    let senderName: String
+    let recipientName: String
+    let title: String
+    let note: String
+    let dueDate: String
+    let dueTime: String
+    let createdAt: Int64
+    let completedAt: Int64?
+    let done: Bool
+}
+struct HubDirectReminderDraft: Identifiable, Equatable {
+    let id = UUID()
+    var recipient: String = ""
+    var title: String = ""
+    var note: String = ""
+    var dueDate: String = ""
+    var dueTime: String = ""
+}
+private struct HubDirectReminderResponse: Codable {
+    let ok: Bool?
+    let items: [HubDirectReminder]?
+    let hasMore: Bool?
+    let reminder: HubDirectReminder?
+    let error: String?
+}
+
 struct HubFamilyMember: Codable, Equatable, Identifiable {
     var id: String { userId }
     let userId: String
@@ -304,6 +334,17 @@ final class InkordHubManager: ObservableObject {
         didSet { UserDefaults.standard.set(serverURLString, forKey: "inkord.v5.hubURL") }
     }
     @Published var currentUser: HubUser? = nil
+    @Published var showFamilyReminderCenter = false
+    @Published var familyReminderDraft: HubDirectReminderDraft?
+    @Published private(set) var directFamilyReminderRows: [HubDirectReminder] = []
+    @Published private(set) var directFamilyReminderContext = ""
+    @Published private(set) var directFamilyReminderHasMore = false
+    @Published private(set) var directFamilyReminderError = ""
+    private var directReminderLoadGeneration = 0
+    var visibleDirectFamilyReminders: [HubDirectReminder] {
+        let key = (currentUser?.id ?? "") + ":" + (activeFamily?.id ?? "")
+        return isLoggedIn && activeFamily != nil && directFamilyReminderContext == key ? directFamilyReminderRows : []
+    }
     @Published var families: [HubFamily] = []
     @Published var activeFamilyId: String {
         didSet { UserDefaults.standard.set(activeFamilyId, forKey: "inkord.v5.activeFamilyId") }
@@ -627,6 +668,7 @@ final class InkordHubManager: ObservableObject {
                         continue
                     }
                     self.isRealtimeConnected = true
+                    await self.loadDirectFamilyReminders()
                     var curEvent = ""
                     for try await rawLine in bytes.lines {
                         if Task.isCancelled { break }
@@ -655,6 +697,10 @@ final class InkordHubManager: ObservableObject {
                                 ])
                                 engine.showToast(summary)
                             }
+                            curEvent = ""
+                        } else if line.hasPrefix("data:") && curEvent == "family_reminder" {
+                            await self.loadDirectFamilyReminders()
+                            engine.showToast("家庭互发提醒已更新")
                             curEvent = ""
                         } else if line.hasPrefix("data:") && (curEvent == "workbench_presence" || curEvent == "workbench_event" || curEvent == "family_poke") {
                             let jsonStr = String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
@@ -1189,6 +1235,63 @@ final class InkordHubManager: ObservableObject {
             if $0.hm != $1.hm { return $0.hm > $1.hm }
             return ($0.created_at ?? 0) > ($1.created_at ?? 0)
         }
+    }
+
+    // MARK: - Point-to-point family reminders (separate from the private vault)
+    func loadDirectFamilyReminders(more: Bool = false) async {
+        guard isLoggedIn, let fam = activeFamily, let uid = currentUser?.id else {
+            directFamilyReminderRows = []; directFamilyReminderContext = ""; directFamilyReminderHasMore = false; return
+        }
+        let key = uid + ":" + fam.id
+        if directFamilyReminderContext != key {
+            directFamilyReminderRows = []; directFamilyReminderContext = key; directFamilyReminderHasMore = false
+        }
+        directReminderLoadGeneration += 1
+        let generation = directReminderLoadGeneration
+        let offset = more ? directFamilyReminderRows.count : 0
+        do {
+            let req = try makeRequest(path: "/api/v5/family/\(fam.id)/reminders?limit=100&offset=\(offset)")
+            let (data, response) = try await session.data(for: req)
+            guard currentUser?.id == uid, activeFamily?.id == fam.id, generation == directReminderLoadGeneration else { return }
+            let result = try JSONDecoder().decode(HubDirectReminderResponse.self, from: data)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, result.ok == true, let rows = result.items else {
+                directFamilyReminderError = result.error ?? "家庭提醒暂不可用"; return
+            }
+            var map = more ? Dictionary(uniqueKeysWithValues: directFamilyReminderRows.map { ($0.id, $0) }) : [:]
+            rows.forEach { map[$0.id] = $0 }
+            directFamilyReminderRows = map.values.sorted { $0.createdAt == $1.createdAt ? $0.id > $1.id : $0.createdAt > $1.createdAt }
+            directFamilyReminderHasMore = result.hasMore == true
+            directFamilyReminderError = ""
+        } catch {
+            if generation == directReminderLoadGeneration { directFamilyReminderError = "网络异常，保留上次提醒记录；请刷新重试" }
+        }
+    }
+
+    func sendDirectFamilyReminder(recipientId: String, title: String, note: String, dueDate: String, dueTime: String, clientId: String) async -> (Bool, String) {
+        guard isLoggedIn, let fam = activeFamily, let uid = currentUser?.id,
+              fam.members.contains(where: { $0.userId == recipientId && $0.userId != uid }) else { return (false, "请先选择同一家庭的其他成员") }
+        do {
+            let body = try JSONSerialization.data(withJSONObject: ["recipientId":recipientId,"title":title,"note":note,"dueDate":dueDate,"dueTime":dueTime,"clientId":clientId])
+            let req = try makeRequest(path: "/api/v5/family/\(fam.id)/reminders", method: "POST", body: body)
+            let (data, response) = try await session.data(for: req)
+            guard currentUser?.id == uid, activeFamily?.id == fam.id else { return (false, "家庭或账号已切换，请核对发送记录") }
+            let result = try JSONDecoder().decode(HubDirectReminderResponse.self, from: data)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, result.ok == true else { return (false, result.error ?? "发送失败") }
+            await loadDirectFamilyReminders()
+            return (true, "已发送提醒")
+        } catch { await loadDirectFamilyReminders(); return (false, "发送结果未确认，请先核对发送记录；原编号保留，可安全重试") }
+    }
+
+    func completeDirectFamilyReminder(_ item: HubDirectReminder) async -> (Bool, String) {
+        guard isLoggedIn, let fam = activeFamily, currentUser?.id == item.recipientId else { return (false, "只有接收方可完成") }
+        do {
+            let req = try makeRequest(path: "/api/v5/family/\(fam.id)/reminders/\(item.id)/complete", method: "POST", body: Data("{}".utf8))
+            let (data, response) = try await session.data(for: req)
+            let result = try JSONDecoder().decode(HubDirectReminderResponse.self, from: data)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, result.ok == true else { return (false, result.error ?? "完成操作失败") }
+            await loadDirectFamilyReminders()
+            return (true,"已完成")
+        } catch { await loadDirectFamilyReminders(); return (false,"结果未确认，请刷新核对") }
     }
 
     // MARK: - Family Shared Kitchen Sync

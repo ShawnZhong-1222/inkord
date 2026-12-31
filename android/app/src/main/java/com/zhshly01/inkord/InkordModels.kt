@@ -561,6 +561,20 @@ data class HubUser(
     val initial: String get() = (displayName.ifBlank { username }).take(1).uppercase(Locale.US)
 }
 
+data class DirectFamilyReminder(
+    val id: String, val senderId: String, val recipientId: String,
+    val senderName: String, val recipientName: String, val title: String,
+    val note: String, val dueDate: String, val dueTime: String,
+    val createdAt: Long, val done: Boolean
+) {
+    companion object {
+        fun fromJson(o: JSONObject) = DirectFamilyReminder(o.getString("id"),o.getString("senderId"),o.getString("recipientId"),
+            o.optString("senderName"),o.optString("recipientName"),o.getString("title"),o.optString("note"),o.optString("dueDate"),o.optString("dueTime"),o.optLong("createdAt"),o.optBoolean("done"))
+    }
+}
+data class DirectFamilyReminderDraft(val recipient: String = "", val title: String = "", val note: String = "",
+    val dueDate: String = "", val dueTime: String = "", val id: String = UUID.randomUUID().toString())
+
 data class HubFamilyMember(val userId: String, val username: String, val displayName: String, val role: String)
 
 data class HubFamily(
@@ -597,6 +611,17 @@ class InkordRepository(val appContext: Context) {
     var todaySubTab by mutableStateOf(0) // 0=概览, 1=提醒事项, 2=日历
     var showAccountCenter by mutableStateOf(false)
     var showGlobalSettings by mutableStateOf(false)
+    var showFamilyReminderCenter by mutableStateOf(false)
+    var familyReminderDraft by mutableStateOf<DirectFamilyReminderDraft?>(null)
+    val directFamilyReminderRows = mutableStateListOf<DirectFamilyReminder>()
+    var directFamilyReminderContext by mutableStateOf("")
+    var directFamilyReminderHasMore by mutableStateOf(false)
+    var directFamilyReminderError by mutableStateOf("")
+    var directReminderLoadGeneration = 0
+    val visibleDirectFamilyReminders: List<DirectFamilyReminder> get() {
+        val key = (hubUser?.id ?: "") + ":" + (activeFamily?.id ?: "")
+        return if (isLoggedIn && activeFamily != null && directFamilyReminderContext == key) directFamilyReminderRows.toList() else emptyList()
+    }
     var toastText by mutableStateOf<String?>(null)
 
     fun openStudioPanel(panel: InkTab, section: String? = null) {
