@@ -36,7 +36,7 @@ def run():
     adb('logcat','-c')
     adb('shell','am','start','-W','-n',PKG+'/.MainActivity')
     wait_for('墨序 · 工作室')
-    wait_for('静态画面',45)
+    wait_for('工作室像素场景',45)
     assert_scene('live-light')
     assert len(nodes('设置')) == 1, 'duplicate settings entry'
     tap('扩大对话区域');wait_for('显示工作室');assert len(nodes('设置')) == 1
@@ -53,9 +53,10 @@ def run():
     assert y2 < im.height-36, 'last settings row is behind system navigation'
     tap('完成');wait_for('墨序 · 工作室')
     for label in ['今天','记账','知识库','小厨房']: room_back(label)
-    tap('静态画面');wait_for('像素工作室静态画面');assert_scene('native-fallback')
+    tap('自动');tap('夜晚');assert_scene('native-night')
+    tap('夜晚');tap('白天');assert_scene('native-day')
     for label in ['今天','记账']: room_back(label)
-    tap('恢复动态');wait_for('静态画面',45);assert_scene('live-after-retry')
+    tap('白天');tap('自动');wait_for('工作室像素场景',45);assert_scene('native-auto-after-return')
     adb('shell','input','keyevent','KEYCODE_HOME');time.sleep(2)
     adb('shell','am','start','-W','-n',PKG+'/.MainActivity')
     wait_for('墨序 · 工作室');assert_scene('resume')

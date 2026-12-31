@@ -1,38 +1,46 @@
 package com.zhshly01.inkord
 
-import android.annotation.SuppressLint
+import android.graphics.Paint
 import android.graphics.Color as AndroidColor
-import android.os.Handler
-import android.os.Looper
-import android.view.View
-import android.webkit.JavascriptInterface
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceError
-import android.webkit.RenderProcessGoneDetail
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 object AndroidPixelStudioBus {
     val events = MutableSharedFlow<JSONObject>(extraBufferCapacity = 32)
@@ -82,276 +90,247 @@ object AndroidPixelStudioBus {
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
-    val scope = rememberCoroutineScope()
-    val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var engineReady by remember { mutableStateOf(false) }
-    var visualReady by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    var generation by remember { mutableIntStateOf(0) }
-    val latestVisible by rememberUpdatedState(visible)
-    val queuedEvents = remember { ArrayDeque<JSONObject>() }
-    val systemDark = isSystemInDarkTheme()
-    val isDark = when (repo.appearanceMode) {
-        AndroidAppearanceMode.DARK -> true
-        AndroidAppearanceMode.LIGHT -> false
-        AndroidAppearanceMode.SYSTEM -> systemDark
-    }
-
-    fun buildStateJson(): JSONObject {
-        val today = InkFmt.todayString()
-        val monthExp = repo.entries.filter { it.kind == "expense" && it.day.startsWith("${repo.selectedMonth}-") }.sumOf { it.amountCents }
-        val todayOpen = repo.reminders.count { !it.done && it.isTodayOrOverdue(today) }
-        val todayMark = repo.calendarMarks.firstOrNull { it.date == today }
-        val meals = repo.kitchenOrders.filter { it.day == today && it.status != "cancelled" }
-            .flatMap { it.items.map { item -> item.name } }.take(3).joinToString("、")
-        val displayName = repo.hubUser?.displayName?.ifBlank { "我" } ?: "我"
-        return JSONObject().apply {
-            put("userName", displayName)
-            put("userInitial", displayName.take(1))
-            put("selfUserId", repo.hubUser?.id ?: "")
-            put("online", repo.isRealtimeConnected)
-            put("isDark", isDark)
-            put("themeStyle", repo.themeStyle.key)
-            put("todayTodoCount", todayOpen)
-            put("todayBadge", todayMark?.let { "${it.effectiveBadge}·${it.title}" } ?: "")
-            put("monthExpense", "¥${InkFmt.yuan(monthExp)}")
-            put("wikiCount", repo.wikiDocs.size)
-            put("kitchenDishesCount", repo.kitchenDishes.size)
-            put("todayMealsText", meals)
-            put("aiBusy", repo.aiRunning)
-            put("aiModelLabel", if (repo.aiRunning) "处理中…" else repo.aiModel.trim().ifBlank { "小墨就绪" }.take(12))
-            put("familyName", repo.activeFamily?.name ?: "")
-            put("familyId", repo.activeFamily?.id ?: "")
+// Android draws the shared pixel artwork in Compose, without a WebView surface.
+// The room PNGs are rendered from the canonical 480×336 scene with actors hidden.
+private data class StudioGridCell(val c: Int, val r: Int) {
+    val pos: Offset get() = Offset(c * 24f + 12f, r * 24f + 17.28f)
+}
+private data class StudioRoomZone(val key: String, val label: String, val stand: StudioGridCell, val other: StudioGridCell,
+                                  val left: Float,val top: Float,val right: Float,val bottom: Float)
+private val sceneZones = listOf(
+    StudioRoomZone("wiki","知识库",StudioGridCell(3,5),StudioGridCell(4,5),26f,30f,146f,112f),
+    StudioRoomZone("reminders","日程提醒",StudioGridCell(8,4),StudioGridCell(9,4),162f,24f,246f,92f),
+    StudioRoomZone("ai","AI 工位",StudioGridCell(13,6),StudioGridCell(12,6),264f,62f,382f,140f),
+    StudioRoomZone("mcp","MCP",StudioGridCell(16,5),StudioGridCell(16,6),398f,28f,460f,120f),
+    StudioRoomZone("ledger","记账桌",StudioGridCell(6,10),StudioGridCell(3,8),26f,204f,146f,288f),
+    StudioRoomZone("kitchen","小厨房",StudioGridCell(13,10),StudioGridCell(15,8),332f,198f,456f,290f),
+    StudioRoomZone("lounge","休息角",StudioGridCell(9,9),StudioGridCell(10,11),184f,222f,298f,288f)
+)
+private fun sceneZone(key:String) = sceneZones.firstOrNull { it.key==key } ?: sceneZones.first{it.key=="ai"}
+private fun cellAt(p: Offset)=StudioGridCell((p.x/24).toInt().coerceIn(0,19),((p.y-6)/24).toInt().coerceIn(0,13))
+private fun walkable(p:StudioGridCell):Boolean {
+    val c=p.c;val r=p.r
+    if(r==6&&c==0)return true
+    return r in 4..12 && c in 1..18 && !(r==4&&c in 1..5) &&
+        !(r in 4..5&&c in 11..15) && !(r==4&&c in 17..18) &&
+        !(r in 9..11&&c in 1..5) && !(r in 9..11&&c in 14..18) && !(r==10&&c in 8..11)
+}
+private fun scenePath(start:StudioGridCell,goal:StudioGridCell):List<StudioGridCell>{
+    if(start==goal)return listOf(goal)
+    val queue=ArrayDeque<StudioGridCell>();val previous=mutableMapOf<StudioGridCell,StudioGridCell?>()
+    queue.add(start);previous[start]=null
+    while(queue.isNotEmpty()){
+        val v=queue.removeFirst()
+        if(v==goal){
+            val out=mutableListOf<StudioGridCell>();var at:StudioGridCell?=goal
+            while(at!=null&&at!=start){out.add(at);at=previous[at]}
+            return out.asReversed()
+        }
+        for(n in listOf(StudioGridCell(v.c+1,v.r),StudioGridCell(v.c-1,v.r),StudioGridCell(v.c,v.r+1),StudioGridCell(v.c,v.r-1))){
+            if(n.c !in 0..19 || n.r !in 0..13 || (!walkable(n)&&n!=goal) || previous.containsKey(n))continue
+            previous[n]=v;queue.add(n)
         }
     }
+    return listOf(goal)
+}
+private data class SceneGuest(val id:String,val name:String,val zone:String,val status:String)
 
-    val stateJson = buildStateJson()
-    val fingerprint = stateJson.toString()
-    fun openRoom(tab: String, section: String? = null) {
-        val panel = when (tab) {
-            "today" -> InkTab.TODAY
+@Composable
+fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
+    val scope=rememberCoroutineScope()
+    var timeMode by remember { mutableStateOf("auto") }
+    var clock by remember { mutableStateOf(ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))) }
+    var timeMenu by remember { mutableStateOf(false) }
+    var activeZone by remember { mutableStateOf("ai") }
+    var returning by remember { mutableStateOf(false) }
+    var taskStatus by remember { mutableStateOf("小墨在电脑工位") }
+    var toolLabel by remember { mutableStateOf("") }
+    var eventVersion by remember { mutableIntStateOf(0) }
+    var visitor by remember { mutableStateOf(false) }
+    var visitorEpoch by remember { mutableIntStateOf(0) }
+    var focusedGuest by remember { mutableStateOf<SceneGuest?>(null) }
+    val guests=remember{mutableStateMapOf<String,SceneGuest>()}
+    val ai=remember{Animatable(sceneZone("ai").stand.pos,Offset.VectorConverter)}
+    val me=remember{Animatable(sceneZone("lounge").stand.pos,Offset.VectorConverter)}
+    var selfTarget by remember{mutableStateOf(sceneZone("lounge").stand)}
+    val paint=remember{Paint()}
+    val textPaint=remember{Paint(Paint.ANTI_ALIAS_FLAG)}
+    val busy=repo.aiRunning
+    var previousBusy by remember { mutableStateOf(false) }
+    val palette=MaterialTheme.colorScheme
+    val actorName=repo.hubUser?.displayName?.ifBlank{"我"} ?: "我"
+
+    fun openRoom(key:String){
+        val tab=when(key){
+            "reminders","today","lounge" -> InkTab.TODAY
             "ledger" -> InkTab.LEDGER
             "wiki" -> InkTab.WIKI
             "kitchen" -> InkTab.KITCHEN
-            "ai" -> InkTab.AI
+            "ai","mcp" -> InkTab.AI
             else -> return
         }
-        repo.openStudioPanel(panel, section?.takeIf { it.isNotBlank() })
-        val zone = if (tab == "today") "reminders" else tab
-        val coarse = AndroidPixelStudioBus.coarseStatusForZone(zone)
-        scope.launch { InkordHubApi.sendWorkbenchActivity(repo, zone, coarse, coarse, "me") }
+        repo.openStudioPanel(tab)
+        val zone=if(key=="today")"reminders" else key
+        val coarse=AndroidPixelStudioBus.coarseStatusForZone(zone)
+        scope.launch{InkordHubApi.sendWorkbenchActivity(repo,zone,coarse,coarse,"me")}
     }
-
-    fun fail(view: WebView) {
-        if (webViewRef !== view) return
-        visualReady = false
-        engineReady = false
-        failed = true
-        android.util.Log.w("InkordStudio", "scene-fallback")
+    LaunchedEffect(repo.hubUser?.id,repo.activeFamily?.id){guests.clear();focusedGuest=null;visitor=false}
+    LaunchedEffect(visible){
+        if(visible) while(true){clock=ZonedDateTime.now(ZoneId.of("Asia/Shanghai"));delay(60_000)}
     }
-
-    // A loaded document is not proof that a frame was rendered. Wait for the actual
-    // JS render acknowledgement and Android's visual-state callback.
-    LaunchedEffect(engineReady, visible, generation, failed) {
-        val view = webViewRef ?: return@LaunchedEffect
-        if (!engineReady || failed) return@LaunchedEffect
-        if (visible) view.onResume() else view.onPause()
-        view.evaluateJavascript("window.InkordStudioBridge && window.InkordStudioBridge.setPaused(${!visible});", null)
-        if (visible && !visualReady) {
-            view.postVisualStateCallback(generation.toLong(), object : WebView.VisualStateCallback() {
-                override fun onComplete(requestId: Long) {
-                    if (webViewRef === view && requestId == generation.toLong() && latestVisible && !failed) {
-                        visualReady = true
-                        android.util.Log.i("InkordStudio", "scene-visual-ready")
-                    }
-                }
-            })
-        }
+    LaunchedEffect(busy){
+        if(previousBusy && !busy && activeZone!="ai"){returning=true;eventVersion++}
+        if(!busy && activeZone=="ai") taskStatus="小墨在电脑工位"
+        previousBusy=busy
     }
-
-    LaunchedEffect(engineReady, fingerprint, visible) {
-        if (!engineReady || !visible) return@LaunchedEffect
-        webViewRef?.evaluateJavascript("window.InkordStudioBridge && window.InkordStudioBridge.applyState($fingerprint);", null)
-    }
-    LaunchedEffect(engineReady, generation) {
-        val view = webViewRef ?: return@LaunchedEffect
-        if (!engineReady) return@LaunchedEffect
-        while (queuedEvents.isNotEmpty()) {
-            val event = queuedEvents.removeFirst()
-            view.evaluateJavascript("window.InkordStudioBridge && window.InkordStudioBridge.pushEvent($event);", null)
-        }
-    }
-    LaunchedEffect(Unit) {
-        AndroidPixelStudioBus.events.collect { evt ->
-            val sceneEvent = runCatching { JSONObject(evt.toString()) }.getOrNull() ?: return@collect
-            if (sceneEvent.optString("type") in setOf("agent_stream", "agent_thinking")) sceneEvent.remove("text")
-            val view = webViewRef
-            if (engineReady && view != null && !failed) {
-                view.evaluateJavascript("window.InkordStudioBridge && window.InkordStudioBridge.pushEvent($sceneEvent);", null)
-            } else {
-                if (queuedEvents.size >= 32) queuedEvents.removeFirst()
-                queuedEvents.addLast(sceneEvent)
-            }
-        }
-    }
-    LaunchedEffect(visible, visualReady, generation, failed) {
-        if (visible && !visualReady && !failed) {
-            delay(4500L)
-            if (!visualReady && latestVisible) {
-                visualReady = false
-                engineReady = false
-                failed = true
-                android.util.Log.w("InkordStudio", "scene-start-timeout")
-            }
-        }
-    }
-
-    Column(Modifier.fillMaxSize().clipToBounds()) {
-        // These controls never depend on Chromium or a successful canvas frame.
-        if (visible) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { repo.showAccountCenter = true }, modifier = Modifier.heightIn(min = 44.dp)) {
-                    Text(stateJson.optString("userInitial", "墨"), fontWeight = FontWeight.Bold)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("墨序 · 工作室", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (repo.isRealtimeConnected) "在线" else "本地模式", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                TextButton(onClick = {
-                    if (!failed && visualReady) {
-                        // A device may fail to composite even after a visual callback.
-                        // Keep a usable, native static scene available on demand.
-                        failed = true; engineReady = false; visualReady = false
-                    } else {
-                        failed = false; engineReady = false; visualReady = false; generation++
-                    }
-                }, modifier = Modifier.heightIn(min = 44.dp)) {
-                    Text(if (failed) "恢复动态" else if (visualReady) "静态画面" else "重试", fontSize = 11.sp)
-                }
-                TextButton(onClick = { repo.showGlobalSettings = true }, modifier = Modifier.heightIn(min = 44.dp)) { Text("设置", fontSize = 12.sp) }
-            }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(MaterialTheme.colorScheme.background)) {
-            if (!failed) {
-                key(generation) {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        onReset = null,
-                        onRelease = { view ->
-                            if (webViewRef === view) webViewRef = null
-                            view.removeJavascriptInterface("InkordAndroidStudio")
-                            view.stopLoading()
-                            view.destroy()
-                        },
-                        update = { view ->
-                            view.visibility = if (visible) View.VISIBLE else View.INVISIBLE
-                            view.setBackgroundColor(AndroidColor.parseColor(if (isDark) "#211B16" else "#F2E6D2"))
-                        },
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                val ownView = this
-                                webViewRef = this
-                                // A small canvas and opaque software layer avoid OEM
-                                // hardware/Compose transparency composition failures.
-                                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-                                setBackgroundColor(AndroidColor.parseColor(if (isDark) "#211B16" else "#F2E6D2"))
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = false
-                                settings.allowFileAccess = false
-                                settings.allowContentAccess = false
-                                settings.blockNetworkLoads = true
-                                isHorizontalScrollBarEnabled = false
-                                isVerticalScrollBarEnabled = false
-                                webViewClient = object : WebViewClient() {
-                                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
-                                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                                        if (request.isForMainFrame) fail(view)
-                                    }
-                                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                                        fail(view)
-                                        return true
-                                    }
-                                    override fun onPageFinished(view: WebView, url: String?) {
-                                        view.evaluateJavascript("Boolean(window.InkordStudioBridge && window.InkordStudioBridge.ready)", { result ->
-                                            if (webViewRef === view && !failed && result == "true") engineReady = true
-                                        })
-                                    }
-                                }
-                                addJavascriptInterface(object {
-                                    @JavascriptInterface
-                                    fun postMessage(rawJson: String) {
-                                        if (rawJson.length > 16384) return
-                                        mainHandler.post {
-                                            if (webViewRef !== ownView || failed) return@post
-                                            val obj = runCatching { JSONObject(rawJson) }.getOrNull() ?: return@post
-                                            when (obj.optString("action")) {
-                                                "studio_ready" -> engineReady = true
-                                                "studio_error" -> fail(ownView)
-                                                "open_account" -> repo.showAccountCenter = true
-                                                "open_settings" -> repo.showGlobalSettings = true
-                                                "open_full_chat" -> repo.openStudioPanel(InkTab.AI)
-                                                "navigate" -> openRoom(obj.optString("tab"), obj.optString("section"))
-                                                "poke_family" -> {
-                                                    val targetUid = obj.optString("targetUserId")
-                                                    val emoji = obj.optString("emoji", "👋 拍了拍你")
-                                                    scope.launch {
-                                                        InkordHubApi.sendFamilyPoke(repo, targetUid, emoji)
-                                                        repo.showToast("已发送像素互动：$emoji")
-                                                    }
-                                                }
-                                                "self_activity" -> {
-                                                    val zone = obj.optString("zone", "lounge")
-                                                    val coarse = AndroidPixelStudioBus.coarseStatusForZone(zone)
-                                                    scope.launch { InkordHubApi.sendWorkbenchActivity(repo, zone, obj.optString("detailText"), coarse, "me") }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }, "InkordAndroidStudio")
-                                try {
-                                    // All assets are embedded. No file URI, external hosts,
-                                    // storage permission or network access is required.
-                                    val html = ctx.assets.open("InkordPixelStudio.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
-                                        .replace("<html lang=\"zh-CN\" class=\"theme-light\" data-theme=\"ink\">",
-                                            "<html lang=\"zh-CN\" class=\"native-android${if (isDark) "" else " theme-light"}\" data-theme=\"ink\">")
-                                    loadDataWithBaseURL("https://inkord.invalid/studio/", html, "text/html", "UTF-8", null)
-                                } catch (_: Exception) {
-                                    mainHandler.post { fail(ownView) }
-                                }
-                            }
+    LaunchedEffect(Unit){
+        AndroidPixelStudioBus.events.collect{evt->
+            when(evt.optString("type")){
+                "agent_thinking" -> {activeZone="ai";returning=false;taskStatus="小墨在电脑前回答";toolLabel="";eventVersion++}
+                "agent_tool" -> {activeZone=sceneZone(evt.optString("zone")).key;returning=false;toolLabel=evt.optString("label").take(34);taskStatus=toolLabel.ifBlank{"小墨正在执行任务"};eventVersion++}
+                "agent_stream" -> if(evt.optBoolean("done")){returning=true;taskStatus="任务完成，返回工位";eventVersion++}
+                "workbench_presence" -> {
+                    if(evt.optString("mode")=="snapshot"){
+                        val keep=mutableSetOf<String>();val a=evt.optJSONArray("members")
+                        if(a!=null)for(i in 0 until a.length()){
+                            val o=a.optJSONObject(i)?:continue;val id=o.optString("userId")
+                            if(id.isEmpty()||id==repo.hubUser?.id)continue
+                            keep.add(id);guests[id]=SceneGuest(id,o.optString("displayName","家人"),o.optString("zone","lounge"),o.optString("coarseText").take(30))
                         }
-                    )
+                        guests.keys.toList().filter{it !in keep}.forEach{guests.remove(it)}
+                    } else {
+                        val id=evt.optString("userId")
+                        if(id.isNotEmpty()&&id!=repo.hubUser?.id){
+                            if(evt.optBoolean("online"))guests[id]=SceneGuest(id,evt.optString("displayName","家人"),evt.optString("zone","lounge"),"在线")
+                            else guests.remove(id)
+                        }
+                    }
                 }
+                "workbench_event" -> {
+                    if(evt.optString("actorKind")=="mcp"){visitor=true;visitorEpoch++}
+                    else if(evt.optString("actorKind")=="family"){
+                        val id=evt.optString("userId")
+                        if(id.isNotEmpty()&&id!=repo.hubUser?.id)guests[id]=SceneGuest(id,evt.optString("displayName","家人"),evt.optString("zone","lounge"),evt.optString("coarseText").take(30))
+                    }
+                }
+                "family_update" -> if(!busy)taskStatus="家庭数据已同步"
+                "family_poke" -> if(!busy)taskStatus="收到家人的互动"
             }
-            if (visible && !visualReady) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
-                    Image(painter = painterResource(if (isDark) R.drawable.studio_fallback_night else R.drawable.studio_fallback_day),
-                        contentDescription = "像素工作室静态画面", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                    Text(if (failed) "静态画面 · 房间可正常进入" else "工作室加载中…",
-                        modifier = Modifier.align(Alignment.BottomCenter).background(MaterialTheme.colorScheme.surface).padding(4.dp),
-                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+    LaunchedEffect(visitorEpoch){if(visitor){delay(5400);visitor=false}}
+    // Walk across the same room grid, not through the furniture. Animate only while visible.
+    LaunchedEffect(activeZone,returning,eventVersion,visible){
+        if(!visible)return@LaunchedEffect
+        val goal=sceneZone(activeZone).stand
+        for(cell in scenePath(cellAt(ai.value),goal)){
+            if((ai.value-cell.pos).getDistance()>1f)ai.animateTo(cell.pos,tween(160,easing=LinearEasing))
+        }
+        if(returning){
+            if(activeZone!="ai")delay(450)
+            activeZone="ai";returning=false;toolLabel="";taskStatus="小墨在电脑工位";eventVersion++
+        }
+    }
+    LaunchedEffect(selfTarget,visible){
+        if(!visible)return@LaunchedEffect
+        for(cell in scenePath(cellAt(me.value),selfTarget))if((me.value-cell.pos).getDistance()>1f)me.animateTo(cell.pos,tween(140,easing=LinearEasing))
+    }
+    val phase=when(timeMode){"day","sunset","night"->timeMode;else->when(clock.hour){in 6..16->"day";in 17..19->"sunset";else->"night"}}
+    val background=when(phase){"night"->R.drawable.studio_room_night;"sunset"->R.drawable.studio_room_sunset;else->R.drawable.studio_room_day}
+    Column(Modifier.fillMaxSize().clipToBounds()){
+        if(visible){
+            Row(Modifier.fillMaxWidth().heightIn(min=44.dp).background(palette.surfaceVariant).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
+                TextButton(onClick={repo.showAccountCenter=true},modifier=Modifier.heightIn(min=44.dp)){Text(actorName.take(1),fontWeight=FontWeight.Bold)}
+                Column(Modifier.weight(1f)){
+                    Text("墨序 · 工作室",fontSize=14.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Text(if(repo.isRealtimeConnected)"在线" else "本地模式",fontSize=10.sp,color=palette.onSurfaceVariant)
+                }
+                Box {
+                    TextButton(onClick={timeMenu=true},modifier=Modifier.heightIn(min=44.dp)){Text(when(timeMode){"day"->"白天";"sunset"->"黄昏";"night"->"夜晚";else->"自动"},fontSize=11.sp)}
+                    DropdownMenu(expanded=timeMenu,onDismissRequest={timeMenu=false}){
+                        listOf("auto" to "自动","day" to "白天","sunset" to "黄昏","night" to "夜晚").forEach{(key,label)->DropdownMenuItem(text={Text(label)},onClick={timeMode=key;timeMenu=false})}
+                    }
+                }
+                TextButton(onClick={repo.showGlobalSettings=true},modifier=Modifier.heightIn(min=44.dp)){Text("设置",fontSize=12.sp)}
+            }
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(palette.background).clipToBounds(),contentAlignment=Alignment.Center){
+            if(visible && maxHeight>0.dp && maxWidth>0.dp){
+                val sceneWidth=minOf(maxWidth,maxHeight*(480f/336f))
+                val sceneHeight=sceneWidth*(336f/480f)
+                Box(Modifier.size(sceneWidth,sceneHeight).clipToBounds()){
+                    Image(painterResource(background),contentDescription="工作室像素场景",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.FillBounds)
+                    Canvas(Modifier.fillMaxSize().pointerInput(visible){
+                        detectTapGestures{tap->
+                            val x=tap.x/size.width*480f;val y=tap.y/size.height*336f
+                            val r=ai.value
+                            if(abs(x-r.x)<20&&y in (r.y-40)..(r.y+12)){openRoom("ai");return@detectTapGestures}
+                            val g=guests.values.firstOrNull{val pos=sceneZone(it.zone).other.pos;abs(x-pos.x)<20&&y in (pos.y-40)..(pos.y+12)}
+                            if(g!=null){focusedGuest=g;return@detectTapGestures}
+                            val zone=sceneZones.firstOrNull{x>=it.left&&x<=it.right&&y>=it.top&&y<=it.bottom}
+                            if(zone!=null){selfTarget=zone.other;openRoom(zone.key)}
+                            else {val cell=cellAt(Offset(x,y));if(walkable(cell))selfTarget=cell}
+                        }
+                    }){
+                        drawIntoCanvas{composeCanvas->
+                            val cv=composeCanvas.nativeCanvas
+                            cv.save();cv.scale(size.width/480f,size.height/336f)
+                            fun rect(x:Float,y:Float,w:Float,h:Float,color:String){
+                                paint.color=AndroidColor.parseColor(color);paint.isAntiAlias=false;cv.drawRect(x,y,x+w,y+h,paint)
+                            }
+                            fun caption(str:String,x:Float,y:Float,color:String="#FFF5DF"){
+                                val label=str.take(18);textPaint.color=AndroidColor.parseColor(color);textPaint.textSize=11f;textPaint.textAlign=Paint.Align.CENTER
+                                textPaint.setShadowLayer(2f,1f,1f,AndroidColor.BLACK);cv.drawText(label,x.coerceIn(40f,440f),y,textPaint);textPaint.clearShadowLayer()
+                            }
+                            fun human(pos:Offset,name:String,robot:Boolean,accent:String="#D39A51"){
+                                val x=pos.x.roundToInt().toFloat();val y=pos.y.roundToInt().toFloat()
+                                rect(x-10,y+1,20f,3f,"#633C1E")
+                                if(robot){
+                                    rect(x-2,y-35,4f,7f,"#64748B");rect(x-4,y-37,8f,4f,"#D39A51")
+                                    rect(x-9,y-28,18f,18f,"#1E293B");rect(x-12,y-23,3f,10f,"#D39A51");rect(x+9,y-23,3f,10f,"#D39A51")
+                                    rect(x-6,y-22,12f,8f,"#060911");rect(x-5,y-20,3f,4f,"#7DD3FC");rect(x+2,y-20,3f,4f,"#7DD3FC")
+                                    rect(x-6,y-9,12f,8f,"#0F172A");rect(x-5,y-1,3f,4f,"#475569");rect(x+2,y-1,3f,4f,"#475569")
+                                    if(activeZone=="ai"){rect(x-10,y-7,20f,3f,"#DFBA83");rect(x-8,y-7,3f,1f,"#6B513A");rect(x+2,y-7,3f,1f,"#6B513A")}
+                                    else if(activeZone=="wiki"){rect(x+8,y-16,9f,8f,"#FEF3C7")}
+                                    else if(activeZone=="kitchen"){rect(x-9,y-39,18f,5f,"#FFF5DF")}
+                                    else if(activeZone=="ledger"){rect(x+8,y-14,8f,6f,"#FBBF24")}
+                                }else{
+                                    rect(x-8,y-29,16f,9f,"#3D3024");rect(x-6,y-22,12f,10f,"#FCD5B5");rect(x-4,y-21,2f,3f,"#2B2016");rect(x+2,y-21,2f,3f,"#2B2016")
+                                    rect(x-8,y-12,16f,9f,accent);rect(x-5,y-3,4f,6f,"#40515A");rect(x+1,y-3,4f,6f,"#40515A")
+                                }
+                                caption(name,x,y+14)
+                            }
+                            for(z in sceneZones.filter{it.key!="lounge"})caption(z.label,(z.left+z.right)/2,z.top-3)
+                            human(me.value,actorName,false,"#7DAA75")
+                            guests.values.forEach{g->human(sceneZone(g.zone).other.pos,g.name,false,"#D39A51")}
+                            if(visitor)human(sceneZone("mcp").other.pos,"MCP访客",false,"#6BB3FA")
+                            human(ai.value,"小墨 AI",true)
+                            if(toolLabel.isNotBlank()&&!returning)caption(toolLabel,ai.value.x,ai.value.y-43)
+                            caption(clock.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),438f,13f)
+                            cv.restore()
+                        }
+                    }
+                    Text("工作室实时动态
+$taskStatus",style=TextStyle(color=Color.White,fontSize=10.sp,fontWeight=FontWeight.SemiBold,shadow=Shadow(Color.Black,Offset(1f,1f),3f)), modifier=Modifier.align(Alignment.TopStart).padding(5.dp).widthIn(max=sceneWidth*0.58f),maxLines=3,overflow=TextOverflow.Ellipsis)
                 }
             }
         }
-        if (visible) {
-            val rooms = listOf("today" to "今天", "ledger" to "记账", "wiki" to "知识库", "kitchen" to "小厨房")
-            Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                rooms.forEach { (key, name) ->
-                    Column(Modifier.weight(1f).heightIn(min = 48.dp)
-                        .background(MaterialTheme.colorScheme.surface, StudioPixel)
-                        .border(1.5.dp, MaterialTheme.colorScheme.outline, StudioPixel)
-                        .clickable { openRoom(key) }.padding(3.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center) {
-                        StudioGlyph(key, Modifier.size(20.dp))
-                        Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if(visible){
+            Row(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                listOf("today" to "今天","ledger" to "记账","wiki" to "知识库","kitchen" to "小厨房").forEach{(key,name)->
+                    Column(Modifier.weight(1f).heightIn(min=48.dp).background(palette.surface,StudioPixel).border(1.5.dp,palette.outline,StudioPixel).clickable{openRoom(key)}.padding(3.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                        StudioGlyph(key,Modifier.size(20.dp));Text(name,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
                     }
                 }
             }
         }
+    }
+    focusedGuest?.let{ guest->
+        AlertDialog(onDismissRequest={focusedGuest=null},title={Text(guest.name)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(guest.status.ifBlank{"在线室友"})
+            listOf("👋 拍一拍" to "👋 拍了拍你","🍜 催饭" to "🍜 今晚吃啥呀","☕ 辛苦了" to "☕ 辛苦啦","❤️ 比心" to "❤️ 比心").forEach{(label,emoji)->
+                OutlinedButton(onClick={scope.launch{InkordHubApi.sendFamilyPoke(repo,guest.id,emoji)};focusedGuest=null},modifier=Modifier.fillMaxWidth().heightIn(min=44.dp),shape=StudioPixel){Text(label)}
+            }
+        }},confirmButton={TextButton(onClick={focusedGuest=null}){Text("关闭")}})
     }
 }
