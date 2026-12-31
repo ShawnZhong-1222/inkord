@@ -83,6 +83,13 @@ struct HubDirectReminder: Codable, Equatable, Identifiable {
     let completedAt: Int64?
     let done: Bool
 }
+enum HubDirectReminderURL {
+    static func paged(_ base: URL, offset: Int) -> URL? {
+        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        components?.queryItems = [URLQueryItem(name: "limit", value: "100"), URLQueryItem(name: "offset", value: String(max(0, offset)))]
+        return components?.url
+    }
+}
 struct HubDirectReminderDraft: Identifiable, Equatable {
     let id = UUID()
     var recipient: String = ""
@@ -1240,7 +1247,7 @@ final class InkordHubManager: ObservableObject {
     // MARK: - Point-to-point family reminders (separate from the private vault)
     func loadDirectFamilyReminders(more: Bool = false) async {
         guard isLoggedIn, let fam = activeFamily, let uid = currentUser?.id else {
-            directFamilyReminderRows = []; directFamilyReminderContext = ""; directFamilyReminderHasMore = false; return
+            directFamilyReminderRows = []; directFamilyReminderContext = ""; directFamilyReminderHasMore = false; directFamilyReminderError = ""; return
         }
         let key = uid + ":" + fam.id
         if directFamilyReminderContext != key {
@@ -1250,7 +1257,11 @@ final class InkordHubManager: ObservableObject {
         let generation = directReminderLoadGeneration
         let offset = more ? directFamilyReminderRows.count : 0
         do {
-            let req = try makeRequest(path: "/api/v5/family/\(fam.id)/reminders?limit=100&offset=\(offset)")
+            var req = try makeRequest(path: "/api/v5/family/\(fam.id)/reminders")
+            guard let base = req.url, let url = HubDirectReminderURL.paged(base, offset: offset) else {
+                directFamilyReminderError = "提醒分页地址无效"; return
+            }
+            req.url = url
             let (data, response) = try await session.data(for: req)
             guard currentUser?.id == uid, activeFamily?.id == fam.id, generation == directReminderLoadGeneration else { return }
             let result = try JSONDecoder().decode(HubDirectReminderResponse.self, from: data)

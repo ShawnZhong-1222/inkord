@@ -1326,6 +1326,15 @@ final class InkordCoreTests: XCTestCase {
         XCTAssertFalse(unreadable.storageIssue)
     }
 
+    func testDirectFamilyReminderPageURL() throws {
+        let base = try XCTUnwrap(URL(string: "https://example.invalid/api/v5/family/synthetic/reminders"))
+        let url = try XCTUnwrap(HubDirectReminderURL.paged(base, offset: 100))
+        let components = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(components.path, "/api/v5/family/synthetic/reminders")
+        XCTAssertEqual(components.queryItems?.first(where: { $0.name == "offset" })?.value, "100")
+        XCTAssertEqual(components.queryItems?.first(where: { $0.name == "limit" })?.value, "100")
+    }
+
     func testDirectFamilyReminderReceiptDecoding() throws {
         let json = """
         {"id":"fr_test","senderId":"sender","recipientId":"recipient","senderName":"发送者","recipientName":"接收者","title":"合成提醒","note":"合成备注","dueDate":"2027-01-02","dueTime":"18:30","createdAt":1000,"completedAt":2000,"done":true}
