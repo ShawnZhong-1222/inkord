@@ -1062,7 +1062,7 @@ final class LocalWikiStore: ObservableObject {
     func importSingleFile(url: URL, folder: String = "对话附件") -> WikiNote? {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        let note = Self.importFile(from: url, folder: folder, in: directory)
+        let note = LocalWikiDisk.importFile(from: url, folder: folder, in: directory)
         reload()
         return note
     }
