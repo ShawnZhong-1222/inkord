@@ -933,6 +933,7 @@ object InkordAndroidAgent {
 
         put(tool("web_search", "联网搜索最新资讯、技术文档、芯片资料、天气与价格（Bing RSS）", JSONObject().put("query", prop("string", "搜索关键词")).put("limit", prop("integer", "1~8")), listOf("query")))
         put(tool("web_fetch", "抓取指定 HTTPS 网页完整正文文本", JSONObject().put("url", prop("string", "https:// 链接")), listOf("url")))
+        put(tool("navigate_app", "在墨序工作室打开指定本机区域，不改变业务数据", JSONObject().put("target", prop("string", "today | reminders | calendar | ledger | wiki | kitchen | account | settings | ai")), listOf("target")))
         put(tool("get_today_overview", "获取今天日期、待办、提醒事项、本月收支、净资产与今日小厨房餐单", JSONObject()))
         put(tool("ledger_query", "按月份与关键词查询记账流水、月收支与各账户余额", JSONObject().put("month", prop("string", "YYYY-MM")).put("keyword", prop("string", "可选筛选"))))
         put(tool("ledger_add", "在本地记账本中记录一笔支出、收入或转账", JSONObject().apply {
@@ -1424,6 +1425,22 @@ object InkordAndroidAgent {
 
         val res = withContext(Dispatchers.Main) {
             when (name) {
+                "navigate_app" -> {
+                    val target = args.optString("target")
+                    val valid = when (target) {
+                        "today" -> { repo.openStudioPanel(InkTab.TODAY, "overview"); true }
+                        "reminders" -> { repo.openStudioPanel(InkTab.TODAY, "reminders"); true }
+                        "calendar" -> { repo.openStudioPanel(InkTab.TODAY, "calendar"); true }
+                        "ledger" -> { repo.openStudioPanel(InkTab.LEDGER); true }
+                        "wiki" -> { repo.openStudioPanel(InkTab.WIKI); true }
+                        "kitchen" -> { repo.openStudioPanel(InkTab.KITCHEN); true }
+                        "ai" -> { repo.openStudioPanel(InkTab.AI); true }
+                        "account", "login" -> { repo.showAccountCenter = true; true }
+                        "settings" -> { repo.showGlobalSettings = true; true }
+                        else -> false
+                    }
+                    valid to (if (valid) JSONObject().put("ok", true).put("navigatedTo", target) else JSONObject().put("error", "未知工作室区域")).toString()
+                }
                 "get_today_overview" -> {
                     val month = repo.selectedMonth
                     val monthExp = repo.entries.filter { it.kind == "expense" && it.day.startsWith("$month-") }.sumOf { it.amountCents }

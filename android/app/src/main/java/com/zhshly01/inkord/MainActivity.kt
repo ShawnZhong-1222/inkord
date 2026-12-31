@@ -49,16 +49,26 @@ class MainActivity : ComponentActivity() {
     private fun handleDeepLink(uri: Uri?) {
         if (uri == null || !uri.scheme.equals("inkord", ignoreCase = true)) return
         val path = uri.getQueryParameter("path")?.trim() ?: return
-        repo.showPixelStudio = false
+        val target = path.substringBefore('#')
+        val fragment = path.substringAfter('#', "")
         when {
-            path.startsWith("/menu") -> repo.selectedTab = InkTab.KITCHEN
-            path.startsWith("/wiki/chat") -> repo.selectedTab = InkTab.AI
-            path.contains("#calendar") -> { repo.todaySubTab = 2; repo.selectedTab = InkTab.TODAY }
-            path.contains("#reminders") -> { repo.todaySubTab = 1; repo.selectedTab = InkTab.TODAY }
-            path.startsWith("/wiki/today") -> { repo.todaySubTab = 0; repo.selectedTab = InkTab.TODAY }
-            path.contains("#sync") -> repo.showAccountCenter = true
-            path.startsWith("/wiki/personal") || path.startsWith("/wiki/life") -> repo.selectedTab = InkTab.LEDGER
-            path.startsWith("/wiki") -> repo.selectedTab = InkTab.WIKI
+            target.startsWith("/menu") -> repo.openStudioPanel(InkTab.KITCHEN, fragment.takeIf { it.isNotBlank() })
+            target.startsWith("/wiki/chat") || target == "/" -> repo.openStudioPanel(InkTab.AI)
+            target.startsWith("/wiki/personal") || target.startsWith("/wiki/life") -> when (fragment) {
+                "sync" -> repo.showAccountCenter = true
+                "reminders" -> repo.openStudioPanel(InkTab.TODAY, "reminders")
+                "ledger-add" -> repo.openStudioPanel(InkTab.LEDGER, "add")
+                "stats", "assets" -> repo.openStudioPanel(InkTab.LEDGER, fragment)
+                else -> repo.openStudioPanel(InkTab.LEDGER, "list")
+            }
+            target.startsWith("/wiki/today") || target.startsWith("/wiki/planner") -> repo.openStudioPanel(
+                InkTab.TODAY, when (fragment) {
+                    "calendar", "reminders" -> fragment
+                    "reminder-add" -> "add"
+                    else -> "overview"
+                }
+            )
+            target.startsWith("/wiki") -> repo.openStudioPanel(InkTab.WIKI, if (fragment == "new") "new" else null)
         }
     }
 }

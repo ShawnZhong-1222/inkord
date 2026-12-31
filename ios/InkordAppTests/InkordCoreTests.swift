@@ -356,7 +356,7 @@ final class InkordCoreTests: XCTestCase {
         // Navigation (dashboard & health removed)
         let navWiki = await agent.executeTool(name: "navigate_app", args: ["target": "wiki"])
         XCTAssertTrue(navWiki.ok)
-        XCTAssertEqual(engine.selectedTab, .wiki)
+        XCTAssertEqual(engine.studioPanel, .wiki)
 
         let navBad = await agent.executeTool(name: "navigate_app", args: ["target": "health"])
         XCTAssertFalse(navBad.ok)
@@ -493,7 +493,7 @@ final class InkordCoreTests: XCTestCase {
         // Widget quick-add reminder deep link
         engine.pendingOpenAddReminder = false
         engine.handleDeepLink(InkordRoute.deepLinkURL(path: "/wiki/today#reminder-add"))
-        XCTAssertEqual(engine.selectedTab, .today)
+        XCTAssertEqual(engine.studioPanel, .today)
         XCTAssertTrue(engine.pendingOpenAddReminder)
     }
 
@@ -787,7 +787,7 @@ final class InkordCoreTests: XCTestCase {
         let engine = InkordEngine(wikiStore: LocalWikiStore(directory: tempDir))
 
         engine.navigateToPersonal(.ledger)
-        XCTAssertEqual(engine.selectedTab, .ledger)
+        XCTAssertEqual(engine.studioPanel, .ledger)
 
         engine.openGlobalSettings(.agent)
         XCTAssertTrue(engine.showGlobalSettings)
@@ -799,22 +799,33 @@ final class InkordCoreTests: XCTestCase {
         XCTAssertTrue(engine.showAccountCenter)
 
         engine.handleDeepLink(InkordRoute.deepLinkURL(path: "/wiki/personal#reminders"))
-        XCTAssertEqual(engine.selectedTab, .today)
+        XCTAssertEqual(engine.studioPanel, .today)
         XCTAssertEqual(engine.todaySubSection, .reminders)
 
         engine.handleDeepLink(InkordRoute.deepLinkURL(path: "/menu"))
-        XCTAssertEqual(engine.selectedTab, .kitchen)
+        XCTAssertEqual(engine.studioPanel, .kitchen)
 
         engine.handleDeepLink(InkordRoute.deepLinkURL(path: "/wiki/personal#ledger-add"))
-        XCTAssertEqual(engine.selectedTab, .ledger)
+        XCTAssertEqual(engine.studioPanel, .ledger)
         XCTAssertTrue(engine.pendingOpenLedgerComposer)
 
         engine.handleDeepLink(InkordRoute.deepLinkURL(path: "/wiki/personal#assets"))
         XCTAssertEqual(engine.pendingLedgerSubTab, .assets)
 
         engine.handleDeepLink(InkordRoute.deepLinkURL(path: "/wiki#new"))
-        XCTAssertEqual(engine.selectedTab, .wiki)
+        XCTAssertEqual(engine.studioPanel, .wiki)
         XCTAssertTrue(engine.pendingOpenNewWikiNote)
+        engine.closeStudioPanel()
+        XCTAssertNil(engine.studioPanel)
+        XCTAssertTrue(engine.studioVisitedPanels.contains(.ledger))
+        XCTAssertTrue(engine.studioVisitedPanels.contains(.wiki))
+        engine.openStudioPanel(.kitchen, section: "orders")
+        XCTAssertEqual(engine.studioPanel, .kitchen)
+        XCTAssertEqual(engine.pendingKitchenSection, "orders")
+        engine.closeStudioPanel()
+        XCTAssertNil(engine.studioPanel)
+        engine.openStudioPanel(.today, section: "calendar")
+        XCTAssertEqual(engine.todaySubSection, .calendar)
     }
 
     @MainActor

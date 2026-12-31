@@ -84,6 +84,7 @@ struct InkordMainView: View {
     @ObservedObject var engine: InkordEngine
     @ObservedObject var hub: InkordHubManager
     @StateObject private var agent: InkordAgentController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(engine: InkordEngine) {
         self.engine = engine
@@ -93,12 +94,21 @@ struct InkordMainView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            if engine.showPixelStudio {
-                PixelStudioNativeView(engine: engine, hub: hub, agent: agent)
-                    .transition(.opacity)
-            } else {
-                InkordMainTabView(engine: engine, agent: agent)
-                    .transition(.opacity)
+            PixelStudioNativeView(engine: engine, hub: hub, agent: agent)
+                .opacity(engine.studioPanel == nil ? 1 : 0)
+                .allowsHitTesting(engine.studioPanel == nil)
+                .accessibilityHidden(engine.studioPanel != nil)
+                .zIndex(0)
+
+            // Keep visited rooms mounted so navigation paths, filters and drafts survive closing.
+            ForEach(NativeTab.allCases, id: \.self) { panel in
+                if engine.studioVisitedPanels.contains(panel) {
+                    StudioRoomView(panel: panel, engine: engine, agent: agent)
+                        .opacity(engine.studioPanel == panel ? 1 : 0)
+                        .allowsHitTesting(engine.studioPanel == panel)
+                        .accessibilityHidden(engine.studioPanel != panel)
+                        .zIndex(engine.studioPanel == panel ? 1 : -1)
+                }
             }
 
             if let msg = engine.toastMessage {
@@ -111,9 +121,11 @@ struct InkordMainView: View {
                     .shadow(color: .black.opacity(0.16), radius: 8, y: 3)
                     .padding(.top, 10)
                     .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(2)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: engine.toastMessage)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: engine.studioPanel)
         .background(GlobalKeyboardDismissInstaller())
         .sheet(isPresented: $engine.showGlobalSettings) {
             GlobalSettingsView(engine: engine, agent: agent)
@@ -260,28 +272,64 @@ private struct AppUpdatePromptSheet: View {
     }
 }
 
-// MARK: - 5-Tab Symmetric Main Interface (AI Centered + Local Kitchen + Top Login Center)
+// MARK: - Persistent Studio Rooms (native detail panels)
 
-struct InkordMainTabView: View {
+struct StudioRoomView: View {
+    let panel: NativeTab
     @ObservedObject var engine: InkordEngine
     @ObservedObject var agent: InkordAgentController
 
+    private var room: (String, String) {
+        switch panel {
+        case .today: return ("日历墙", "calendar")
+        case .ledger: return ("财务桌", "yensign.circle")
+        case .chat: return ("小墨工位", "sparkles")
+        case .wiki: return ("书架", "book.closed")
+        case .kitchen: return ("小厨房", "fork.knife")
+        }
+    }
+
     var body: some View {
-        TabView(selection: $engine.selectedTab) {
-            TodayNativeView(engine: engine, hub: engine.hub, kitchen: engine.kitchenStore)
-                .tabItem { Label("今天", systemImage: "calendar") }
-                .tag(NativeTab.today)
-
-            NavigationStack {
-                LedgerNativeView(engine: engine)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    engine.closeStudioPanel()
+                } label: {
+                    Label("工作室", systemImage: "chevron.left")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
+                        .padding(.horizontal, 4)
+                }
+                .accessibilityLabel("返回工作室")
+                Spacer()
+                Label(room.0, systemImage: room.1)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(engine.themeStyle.tintColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
             }
-            .tabItem { Label("记账", systemImage: "yensign.circle") }
-            .tag(NativeTab.ledger)
+            .padding(.horizontal, 16)
+            .background(Color(.systemBackground))
+            Divider()
+            roomContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Color(.systemGroupedBackground))
+        .tint(engine.themeStyle.tintColor)
+    }
 
+    @ViewBuilder
+    private var roomContent: some View {
+        switch panel {
+        case .today:
+            TodayNativeView(engine: engine, hub: engine.hub, kitchen: engine.kitchenStore)
+        case .ledger:
+            NavigationStack { LedgerNativeView(engine: engine) }
+        case .chat:
             AgentChatNativeView(engine: engine, agent: agent)
-                .tabItem { Label("AI", systemImage: "sparkles") }
-                .tag(NativeTab.chat)
-
+        case .wiki:
             WikiNativeView(
                 wiki: engine.wikiStore,
                 hub: engine.hub,
@@ -291,14 +339,9 @@ struct InkordMainTabView: View {
                 pendingNewNote: $engine.pendingOpenNewWikiNote,
                 onNotesChanged: { engine.refreshLocalWidgetSummary() }
             )
-            .tabItem { Label("知识库", systemImage: "book.closed") }
-            .tag(NativeTab.wiki)
-
+        case .kitchen:
             KitchenNativeView(engine: engine, kitchen: engine.kitchenStore, hub: engine.hub)
-                .tabItem { Label("小厨房", systemImage: "fork.knife") }
-                .tag(NativeTab.kitchen)
         }
-        .tint(engine.themeStyle.tintColor)
     }
 }
 
@@ -357,11 +400,11 @@ struct TodayNativeView: View {
                             HStack(spacing: 10) {
                                 glanceButton(title: "本月支出", value: "¥\(InkordFmt.yuan(monthExp))") {
                                     engine.pendingLedgerSubTab = .list
-                                    engine.selectedTab = .ledger
+                                    engine.openStudioPanel(.ledger)
                                 }
                                 glanceButton(title: "净资产", value: "¥\(InkordFmt.yuan(netAssets))") {
                                     engine.pendingLedgerSubTab = .assets
-                                    engine.selectedTab = .ledger
+                                    engine.openStudioPanel(.ledger)
                                 }
                                 glanceButton(title: "今日事项", value: "\(todayRem.count) 项") {
                                     engine.todaySubSection = .reminders
@@ -447,7 +490,7 @@ struct TodayNativeView: View {
                                     Text("今日小厨房餐单").font(.headline)
                                     Spacer()
                                     Button("去点菜") {
-                                        engine.selectedTab = .kitchen
+                                        engine.openStudioPanel(.kitchen)
                                     }
                                     .font(.caption.weight(.semibold))
                                 }
@@ -503,14 +546,6 @@ struct TodayNativeView: View {
                 }
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            engine.showPixelStudio = true
-                        }
-                    } label: {
-                        Image(systemName: "sparkles.rectangle.stack")
-                    }
-                    .accessibilityLabel("像素工作室")
                     if hub.isLoggedIn && hub.activeFamily != nil {
                         Button {
                             Task {

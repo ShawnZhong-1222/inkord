@@ -258,6 +258,29 @@
     background: var(--card2); color: var(--accent); flex-shrink: 0;
   }
   .feed-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
+  /* Workspace chrome matches the selected native theme; pixel art keeps its original palette. */
+  html[data-theme="ink"] { --bg:#000; --card:#14161b; --card2:#1e2128; --fg:#f5f6f8; --muted:#9ba4b5; --accent:#e5e7eb; --accent-fg:#111318; --border:rgba(255,255,255,.13); }
+  html.theme-light[data-theme="ink"] { --bg:#f2f2f7; --card:#fff; --card2:#e5e5ea; --fg:#111318; --muted:#6b7280; --accent:#111318; --accent-fg:#fff; --border:rgba(0,0,0,.12); }
+  html[data-theme="bamboo"] { --bg:#08120e; --card:#12211b; --card2:#20362c; --accent:#52c794; --accent-fg:#08120e; }
+  html.theme-light[data-theme="bamboo"] { --bg:#eef7f2; --card:#fff; --card2:#dceee3; --accent:#1f8059; --accent-fg:#fff; }
+  html[data-theme="ocean"] { --bg:#070e18; --card:#111c2d; --card2:#1b2f48; --accent:#6bb3fa; --accent-fg:#07101a; }
+  html.theme-light[data-theme="ocean"] { --bg:#eef5fc; --card:#fff; --card2:#dcecf9; --accent:#1f70d6; --accent-fg:#fff; }
+  html[data-theme="amber"] { --accent:#f59e0b; }
+  html[data-theme="plum"] { --bg:#160e1c; --card:#24162d; --card2:#392445; --accent:#c7a2f0; --accent-fg:#160e1c; }
+  html.theme-light[data-theme="plum"] { --bg:#f7f0fc; --card:#fff; --card2:#ecdff6; --accent:#8050aa; --accent-fg:#fff; }
+  .room-shortcut-heading { font-size:12px; font-weight:700; color:var(--muted); padding:1px 4px; }
+  .avatar-btn,.btn-icon { min-width:44px; min-height:44px; }
+  .sheet-card { max-height:calc(100% - 16px); overflow:auto; }
+  .sheet-btn { min-height:44px; }
+  .sheet-btn.primary { background:var(--accent); color:var(--accent-fg); }
+  .dock-btn { min-height:56px; }
+  @media (max-width:360px) {
+    .sheet-card { padding:8px; }
+    .sheet-actions { gap:4px; }
+    .sheet-btn { padding:5px 8px; font-size:12px; }
+    .tb-title { font-size:14px; }
+  }
+  @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:0s !important; transition-duration:0s !important; } }
 </style>
 </head>
 <body>
@@ -271,14 +294,13 @@
       </button>
       <div class="tb-meta">
         <div class="tb-title">
-          <span>墨序工作室</span>
+          <span>墨序 · 工作室</span>
           <span id="liveBadge" class="badge-live offline">离线待机</span>
         </div>
-        <div id="statusSub" class="tb-sub">小墨就绪 · 点工位直达模块，点小墨直接派活</div>
+        <div id="statusSub" class="tb-sub">小墨就绪 · 点击房间或直接吩咐</div>
       </div>
     </div>
     <div class="tb-right">
-      <button id="btnClassic" class="btn-primary">经典界面</button>
       <button id="btnSettings" class="btn-icon" aria-label="全局设置">⚙️</button>
     </div>
   </header>
@@ -335,8 +357,9 @@
       </div>
     </section>
 
-    <!-- 5-Module Quick Dock (Live Synced Stats from Native App) -->
-    <section class="dock">
+    <!-- In-room shortcuts (not a persistent app tab bar) -->
+    <div class="room-shortcut-heading">工作室快捷操作</div>
+    <section class="dock" aria-label="工作室房间快捷操作">
       <button class="dock-btn" data-nav="today">
         <span class="em">📅</span><span class="lb">今天</span><span id="statToday" class="sub">0 提醒</span>
       </button>
@@ -481,6 +504,8 @@
   let floatTexts = [];
   let logs = [];
   let running = true;
+  let nativePaused = false;
+  let studioFrameId = 0;
   let frame = 0;
   let lastTs = performance.now();
 
@@ -1030,21 +1055,29 @@
   }
 
   function loop(ts) {
+    studioFrameId = 0;
     if (!running) return;
     const dt = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
     update(dt);
     render();
-    requestAnimationFrame(loop);
+    studioFrameId = requestAnimationFrame(loop);
   }
 
-  document.addEventListener('visibilitychange', () => {
-    setPaused(document.hidden);
-  });
-
+  function updateRunning() {
+    running = !nativePaused && !document.hidden;
+    if (!running && studioFrameId) {
+      cancelAnimationFrame(studioFrameId);
+      studioFrameId = 0;
+    } else if (running && !studioFrameId) {
+      lastTs = performance.now();
+      studioFrameId = requestAnimationFrame(loop);
+    }
+  }
+  document.addEventListener('visibilitychange', updateRunning);
   function setPaused(p) {
-    running = !p;
-    if (running) { lastTs = performance.now(); requestAnimationFrame(loop); }
+    nativePaused = Boolean(p);
+    updateRunning();
   }
 
   // ===========================================================================
@@ -1228,6 +1261,7 @@
   function applyState(st) {
     if (!st || typeof st !== 'object') return;
     Object.assign(appState, st);
+    if (['ink','bamboo','ocean','amber','plum'].includes(st.themeStyle)) document.documentElement.dataset.theme = st.themeStyle;
     if (st.isDark === false) document.documentElement.classList.add('theme-light');
     else if (st.isDark === true) document.documentElement.classList.remove('theme-light');
 
@@ -1251,9 +1285,44 @@
     syncRetinaOverlay();
   }
 
+  const ROOM_ACTIONS = {
+    today: [{label:'今日概览', section:'overview'}, {label:'新增提醒', section:'add'}, {label:'日历', section:'calendar'}, {label:'提醒事项', section:'reminders'}],
+    ledger: [{label:'查看账本', section:'list'}, {label:'记一笔', section:'add'}, {label:'统计', section:'stats'}, {label:'资产', section:'assets'}],
+    ai: [{label:'打开完整对话'}],
+    wiki: [{label:'打开书架'}, {label:'新建笔记', section:'new'}],
+    kitchen: [{label:'去点菜', section:'menu'}, {label:'查看餐单', section:'orders'}, {label:'许愿', section:'wishes'}]
+  };
+  function openRoom(tab, section) {
+    const payload = { action: 'navigate', tab };
+    if (section) payload.section = section;
+    if (sendToNative(payload)) {
+      document.getElementById('inspectCard').classList.add('hidden');
+      return true;
+    }
+    showInspect('工作室房间预览', '完整原生功能需在墨序 App 内打开。', [
+      {label:'关闭', onClick:()=>document.getElementById('inspectCard').classList.add('hidden')}
+    ]);
+    return false;
+  }
+  function routeSpokenNavigation(raw) {
+    const t = raw.trim().replace(/[。！!？?，,\s]+$/g, '').replace(/^(?:请)?(?:帮我)?\s*/, '').replace(/^(?:打开|进入|前往|去|切换到|查看|看一下)\s*/, '');
+    // Only exact explicit navigation/creation-form intents; other questions go to the AI.
+    const routes = {
+      '今天':['today','overview'], '今日概览':['today','overview'], '今日事项':['today','overview'],
+      '提醒事项':['today','reminders'], '日历':['today','calendar'], '新增提醒':['today','add'], '新建提醒':['today','add'],
+      '账本':['ledger','list'], '记账':['ledger','list'], '记一笔':['ledger','add'], '财务桌':['ledger','list'], '账单统计':['ledger','stats'], '资产':['ledger','assets'],
+      '知识库':['wiki'], '书架':['wiki'], '新建笔记':['wiki','new'], '小墨':['ai'], 'AI':['ai'], 'ai':['ai'], 'AI对话':['ai'], 'AI 对话':['ai'], '对话':['ai'],
+      '小厨房':['kitchen','menu'], '点菜':['kitchen','menu'], '餐单':['kitchen','orders'], '许愿':['kitchen','wishes']
+    };
+    if (!Object.prototype.hasOwnProperty.call(routes,t)) return false;
+    openRoom(routes[t][0], routes[t][1]);
+    return true;
+  }
+
   function dispatchPrompt(raw) {
     const text = String(raw || '').trim();
     if (!text) return;
+    if (routeSpokenNavigation(text)) return;
     const handledNative = sendToNative({ action: 'dispatch_prompt', text });
     if (!handledNative) {
       // Browser standalone preview fallback
@@ -1329,10 +1398,10 @@
           mcp: `双向 MCP 接入点与联网工具已就绪。`,
           lounge: `休息放松一下，窗外实时同步北京时间天色。`
         };
-        showInspect(z.title, descMap[z.id] || '', [
-          { label: `进入该模块 →`, primary: true, onClick: () => sendToNative({ action: 'navigate', tab: z.nav }) },
-          { label: '关闭', onClick: () => document.getElementById('inspectCard').classList.add('hidden') }
-        ]);
+        const actions = (ROOM_ACTIONS[z.nav] || []).map((a,i)=>({
+          label:a.label, primary:i===0, onClick:()=>openRoom(z.nav,a.section)
+        }));
+        showInspect(z.title, descMap[z.id] || '', actions);
         return;
       }
     }
@@ -1345,14 +1414,13 @@
   });
 
   // Wire UI Controls
-  document.getElementById('btnClassic').onclick = () => sendToNative({ action: 'open_classic' });
   document.getElementById('btnAvatar').onclick = () => sendToNative({ action: 'open_account' });
   document.getElementById('btnSettings').onclick = () => sendToNative({ action: 'open_settings' });
   document.getElementById('btnOpenChat').onclick = () => sendToNative({ action: 'open_full_chat' });
   document.getElementById('btnCloseStream').onclick = () => document.getElementById('aiStreamCard').classList.add('hidden');
   document.getElementById('btnCloseInspect').onclick = () => document.getElementById('inspectCard').classList.add('hidden');
   document.querySelectorAll('.dock-btn').forEach(b => {
-    b.onclick = () => sendToNative({ action: 'navigate', tab: b.dataset.nav });
+    b.onclick = () => openRoom(b.dataset.nav);
   });
   document.querySelectorAll('.time-btn').forEach(b => {
     b.onclick = () => {
@@ -1374,9 +1442,9 @@
     setPaused
   };
 
-  pushLog('墨序像素工作室 v6.0.0 就绪（高清 480×336 + 视网膜清晰文字）', '系统');
+  pushLog('墨序像素工作室 v6.1.0 就绪（高清 480×336 + 视网膜清晰文字）', '系统');
   syncRetinaOverlay();
-  requestAnimationFrame(loop);
+  updateRunning();
 })();
 </script>
 </body>

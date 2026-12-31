@@ -192,6 +192,8 @@ enum class InkTab(val label: String) {
     KITCHEN("小厨房")
 }
 
+data class StudioRoomRequest(val panel: InkTab, val section: String, val sequence: Long)
+
 enum class ThinkingLevel(
     val wireKey: String,
     val label: String,
@@ -582,17 +584,50 @@ class InkordRepository(val appContext: Context) {
     val wikiFilesDir: File = File(appContext.filesDir, "wiki_files").apply { mkdirs() }
 
     // Navigation & Global Sheets
-    var launchToPixelStudio by mutableStateOf(prefs.getBoolean("launch_to_pixel_studio", true))
-    var showPixelStudio by mutableStateOf(prefs.getBoolean("launch_to_pixel_studio", true))
-    var selectedTab by mutableStateOf(InkTab.TODAY)
+    var studioPanel by mutableStateOf<InkTab?>(null)
+        private set
+    val studioVisitedPanels = mutableStateListOf<InkTab>()
+    var studioRequest by mutableStateOf<StudioRoomRequest?>(null)
+        private set
+    private var studioRequestSequence = 0L
     var todaySubTab by mutableStateOf(0) // 0=概览, 1=提醒事项, 2=日历
     var showAccountCenter by mutableStateOf(false)
     var showGlobalSettings by mutableStateOf(false)
     var toastText by mutableStateOf<String?>(null)
 
-    fun saveLaunchPixelStudioPref(enabled: Boolean) {
-        launchToPixelStudio = enabled
-        prefs.edit().putBoolean("launch_to_pixel_studio", enabled).apply()
+    fun openStudioPanel(panel: InkTab, section: String? = null) {
+        if (!studioVisitedPanels.contains(panel)) studioVisitedPanels.add(panel)
+        if (panel == InkTab.TODAY) {
+            when (section) {
+                "overview" -> todaySubTab = 0
+                "reminders" -> todaySubTab = 1
+                "calendar" -> todaySubTab = 2
+                else -> Unit
+            }
+        }
+        val allowed = when (panel) {
+            InkTab.TODAY -> setOf("add")
+            InkTab.LEDGER -> setOf("list", "stats", "assets", "add")
+            InkTab.WIKI -> setOf("new")
+            InkTab.KITCHEN -> setOf("menu", "orders", "wishes")
+            InkTab.AI -> emptySet()
+        }
+        studioRequest = if (section != null && section in allowed) {
+            StudioRoomRequest(panel, section, ++studioRequestSequence)
+        } else null
+        studioPanel = panel
+    }
+
+    fun consumeStudioSection(panel: InkTab): String? {
+        val request = studioRequest ?: return null
+        if (studioPanel != panel || request.panel != panel) return null
+        studioRequest = null
+        return request.section
+    }
+
+    fun closeStudioPanel() {
+        studioPanel = null
+        studioRequest = null
     }
 
     // Ledger

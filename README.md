@@ -11,7 +11,7 @@
 ```text
 inkord/
 ├── ios/                               # iOS 17+ 原生工程（SwiftUI + WidgetKit + XCTest）
-├── android/                           # Android 8.0+ 原生工程（Kotlin + Jetpack Compose）
+├── android/                           # Android 9+（arm64） 原生工程（Kotlin + Jetpack Compose）
 └── .github/workflows/
     ├── build-ios-ipa.yml              # iOS 单元测试 + 未签名 IPA 自动构建（仅 ios/ 变更触发）
     └── build-android-apk.yml          # Android Release APK 自动构建与签名校验（仅 android/ 变更触发）
@@ -20,6 +20,11 @@ inkord/
 ---
 
 ## 核心功能
+
+### 0. 单一像素工作室（v6.1.0）
+- 工作室是唯一首页；日历墙、财务桌、小墨工位、书架和小厨房展开原生功能房间，关闭房间返回原场景。
+- 取消独立经典五栏和启动模式开关；本次仅重构客户端导航，保留原生编辑、离线数据、家庭共享与桌面小组件入口。
+- 常驻场景在功能房间打开时暂停绘制，已访问房间保留当前会话的筛选、滚动和草稿状态。快捷操作仅打开功能或编辑表单，不直接修改业务数据。
 
 ### 1. 墨序 AI（核心智能中枢）
 - **多模型与流式对话**：支持 DeepSeek、OpenRouter、Gemini、OpenAI 兼容接口及自定义 HTTPS 端点，支持多会话管理、多配置档案切换与自动上下文长度压缩。

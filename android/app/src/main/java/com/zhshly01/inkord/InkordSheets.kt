@@ -714,16 +714,7 @@ fun GlobalSettingsSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                 }
 
                 // 0.5 Appearance, Theme & Pixel Studio Landing
-                InkGroupCard(title = "外观、主题与像素工作室", footer = "冷启动默认进入像素工作室；深浅色与主题配色会立即同步到桌面墨序小组件。") {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("启动 App 默认进入像素工作室", fontSize = 14.sp, modifier = Modifier.weight(1f))
-                        Switch(checked = repo.launchToPixelStudio, onCheckedChange = { repo.saveLaunchPixelStudioPref(it) })
-                    }
-                    OutlinedButton(
-                        onClick = { onDismiss(); repo.showPixelStudio = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("立即进入墨序像素工作室") }
-                    HorizontalDivider(thickness = 0.5.dp)
+                InkGroupCard(title = "外观与工作室主题", footer = "工作室是唯一首页；深浅色与主题配色同步到桌面墨序小组件。") {
                     InkSegmentedControl(
                         items = AndroidAppearanceMode.entries.map { it.label },
                         selectedIndex = AndroidAppearanceMode.entries.indexOf(repo.appearanceMode).coerceAtLeast(0),

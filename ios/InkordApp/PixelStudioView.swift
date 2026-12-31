@@ -100,6 +100,7 @@ struct PixelStudioNativeView: View {
             "selfUserId": hub.currentUser?.id ?? "",
             "online": hub.isRealtimeConnected,
             "isDark": colorScheme == .dark,
+            "themeStyle": engine.themeStyle.rawValue,
             "todayTodoCount": todayOpen,
             "todayBadge": todayBadge,
             "monthExpense": "¥\(InkordFmt.yuan(monthExp))",
@@ -112,6 +113,10 @@ struct PixelStudioNativeView: View {
         ]
     }
 
+    private var stateFingerprint: Data {
+        (try? JSONSerialization.data(withJSONObject: currentStatePayload, options: [.sortedKeys])) ?? Data()
+    }
+
     var body: some View {
         PixelStudioWebViewRepresentable(bridge: bridge) { action in
             handleWebAction(action)
@@ -119,33 +124,22 @@ struct PixelStudioNativeView: View {
         .ignoresSafeArea(.container, edges: [.top, .bottom])
         .onAppear {
             bridge.pushState(currentStatePayload)
-            bridge.setPaused(false)
+            bridge.setPaused(engine.studioPanel != nil || scenePhase != .active)
         }
         .onDisappear {
             bridge.setPaused(true)
         }
         .onChange(of: scenePhase) { _, phase in
-            bridge.setPaused(phase != .active)
+            bridge.setPaused(phase != .active || engine.studioPanel != nil)
             if phase == .active {
                 bridge.pushState(currentStatePayload)
             }
         }
-        .onChange(of: colorScheme) { _, _ in
-            bridge.pushState(currentStatePayload)
+        .onChange(of: engine.studioPanel) { _, panel in
+            bridge.setPaused(panel != nil || scenePhase != .active)
+            if panel == nil { bridge.pushState(currentStatePayload) }
         }
-        .onChange(of: hub.isRealtimeConnected) { _, _ in
-            bridge.pushState(currentStatePayload)
-        }
-        .onChange(of: engine.snapshot.entries.count) { _, _ in
-            bridge.pushState(currentStatePayload)
-        }
-        .onChange(of: engine.snapshot.reminders.count) { _, _ in
-            bridge.pushState(currentStatePayload)
-        }
-        .onChange(of: engine.wikiStore.notes.count) { _, _ in
-            bridge.pushState(currentStatePayload)
-        }
-        .onChange(of: engine.kitchenStore.dishes.count) { _, _ in
+        .onChange(of: stateFingerprint) { _, _ in
             bridge.pushState(currentStatePayload)
         }
         .onChange(of: agent.streamScrollTick) { _, _ in
@@ -183,25 +177,23 @@ struct PixelStudioNativeView: View {
     private func handleWebAction(_ payload: [String: Any]) {
         guard let action = payload["action"] as? String else { return }
         switch action {
-        case "open_classic":
-            engine.showPixelStudio = false
         case "open_account":
             engine.openAccountCenter()
         case "open_settings":
             engine.openGlobalSettings()
         case "open_full_chat":
-            engine.selectedTab = .chat
-            engine.showPixelStudio = false
+            engine.openStudioPanel(.chat)
         case "navigate":
             let tab = (payload["tab"] as? String) ?? "today"
+            let section = payload["section"] as? String
             switch tab {
-            case "ledger": engine.selectedTab = .ledger
-            case "ai": engine.selectedTab = .chat
-            case "wiki": engine.selectedTab = .wiki
-            case "kitchen": engine.selectedTab = .kitchen
-            default: engine.selectedTab = .today
+            case "ledger": engine.openStudioPanel(.ledger, section: section)
+            case "ai": engine.openStudioPanel(.chat)
+            case "wiki": engine.openStudioPanel(.wiki, section: section)
+            case "kitchen": engine.openStudioPanel(.kitchen, section: section)
+            case "today": engine.openStudioPanel(.today, section: section)
+            default: return
             }
-            engine.showPixelStudio = false
             let zone = tab == "today" ? "reminders" : tab
             Task {
                 await hub.sendWorkbenchActivity(
@@ -242,9 +234,11 @@ private final class PixelStudioWebBridge: ObservableObject {
     private var isLoaded = false
     private var pendingState: [String: Any]?
     private var pendingEvents: [[String: Any]] = []
+    private var desiredPaused = false
 
     func markLoaded() {
         isLoaded = true
+        setPaused(desiredPaused)
         if let st = pendingState {
             pendingState = nil
             pushState(st)
@@ -278,6 +272,7 @@ private final class PixelStudioWebBridge: ObservableObject {
     }
 
     func setPaused(_ paused: Bool) {
+        desiredPaused = paused
         guard isLoaded, let webView else { return }
         webView.evaluateJavaScript("window.InkordStudioBridge && window.InkordStudioBridge.setPaused(\(paused ? "true" : "false"));", completionHandler: nil)
     }

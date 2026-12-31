@@ -53,6 +53,17 @@ struct KitchenNativeView: View {
     @State private var showQuickPhotoPicker = false
     @State private var quickPhotoItem: PhotosPickerItem? = nil
 
+    private func consumeStudioSection() {
+        guard engine.studioPanel == .kitchen, let section = engine.pendingKitchenSection else { return }
+        engine.pendingKitchenSection = nil
+        switch section {
+        case "menu": subTab = .menu
+        case "orders": subTab = .orders
+        case "wishes": subTab = .wishes
+        default: break
+        }
+    }
+
     private var filteredDishes: [LocalKitchenDish] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return kitchen.dishes.filter { d in
@@ -168,6 +179,9 @@ struct KitchenNativeView: View {
                     .accessibilityLabel("全局设置")
                 }
             }
+            .onAppear { consumeStudioSection() }
+            .onChange(of: engine.pendingKitchenSection) { _, _ in consumeStudioSection() }
+            .onChange(of: engine.studioPanel) { _, _ in consumeStudioSection() }
             .sheet(isPresented: $showOrderSheet) { checkoutSheet }
             .sheet(isPresented: $showDishEditor) { dishEditorSheet }
             .sheet(item: $reviewingOrder) { ord in reviewSheet(ord) }

@@ -2,6 +2,7 @@ package com.zhshly01.inkord
 
 import android.graphics.BitmapFactory
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,11 +28,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -84,7 +89,7 @@ fun InkordTheme(
     MaterialTheme(colorScheme = themeStyle.toColorScheme(isDark), content = content)
 }
 
-// MARK: - Root 5-Tab Scaffold (AI Centered + Local Kitchen + Top Login Center)
+// MARK: - Single Pixel Studio Scaffold (persistent native room panels)
 
 @Composable
 fun InkordAppRoot(repo: InkordRepository) {
@@ -122,46 +127,33 @@ fun InkordAppRoot(repo: InkordRepository) {
     }
 
     InkordTheme(appearanceMode = repo.appearanceMode, themeStyle = repo.themeStyle) {
-        if (repo.showPixelStudio) {
-            Scaffold(snackbarHost = { SnackbarHost(snackbarHost) }) { _ ->
-                PixelStudioScreen(repo = repo)
-            }
-        } else {
-            Scaffold(
-                snackbarHost = { SnackbarHost(snackbarHost) },
-                bottomBar = {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                        val items = listOf(
-                            Triple(InkTab.TODAY, Icons.Filled.CalendarToday, Icons.Outlined.CalendarToday),
-                            Triple(InkTab.LEDGER, Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
-                            Triple(InkTab.AI, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
-                            Triple(InkTab.WIKI, Icons.Filled.MenuBook, Icons.Outlined.MenuBook),
-                            Triple(InkTab.KITCHEN, Icons.Filled.Restaurant, Icons.Outlined.Restaurant)
-                        )
-                        items.forEach { (tab, selIcon, unselIcon) ->
-                            val selected = repo.selectedTab == tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { repo.selectedTab = tab },
-                                icon = { Icon(if (selected) selIcon else unselIcon, contentDescription = tab.label) },
-                                label = { Text(tab.label, fontSize = 11.sp, maxLines = 1) }
-                            )
-                        }
-                    }
+        val focus = LocalFocusManager.current
+        BackHandler(enabled = repo.studioPanel != null && !repo.showAccountCenter && !repo.showGlobalSettings && !repo.showUpdatePrompt) {
+            focus.clearFocus()
+            repo.closeStudioPanel()
+        }
+        Scaffold(snackbarHost = { SnackbarHost(snackbarHost) }) { innerPadding ->
+            Box(Modifier.fillMaxSize()) {
+                // The WebView stays mounted; only its visibility/render loop changes.
+                Box(Modifier.fillMaxSize().zIndex(0f)) {
+                    PixelStudioScreen(repo = repo, visible = repo.studioPanel == null)
                 }
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .background(MaterialTheme.colorScheme.background)
-                ) {
-                    when (repo.selectedTab) {
-                        InkTab.TODAY -> TodayScreen(repo)
-                        InkTab.LEDGER -> LedgerScreen(repo)
-                        InkTab.AI -> AiChatScreen(repo)
-                        InkTab.WIKI -> WikiScreen(repo)
-                        InkTab.KITCHEN -> KitchenScreen(repo)
+                // Keep a room's Compose state (search, cart, scroll, draft) for the current app session.
+                InkTab.entries.forEach { panel ->
+                    if (repo.studioVisitedPanels.contains(panel)) {
+                        key(panel) {
+                            val active = repo.studioPanel == panel
+                            Box(
+                                Modifier.fillMaxSize()
+                                    .zIndex(if (active) 1f else -1f)
+                                    .alpha(if (active) 1f else 0f)
+                                    .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
+                                    .padding(innerPadding)
+                                    .background(MaterialTheme.colorScheme.background)
+                            ) {
+                                StudioRoomPanel(repo, panel)
+                            }
+                        }
                     }
                 }
             }
@@ -237,6 +229,47 @@ fun InkordAppRoot(repo: InkordRepository) {
 }
 
 @Composable
+private fun StudioRoomPanel(repo: InkordRepository, panel: InkTab) {
+    val focus = LocalFocusManager.current
+    val (room, icon) = when (panel) {
+        InkTab.TODAY -> "日历墙" to Icons.Outlined.CalendarToday
+        InkTab.LEDGER -> "财务桌" to Icons.Outlined.AccountBalanceWallet
+        InkTab.AI -> "小墨工位" to Icons.Outlined.AutoAwesome
+        InkTab.WIKI -> "书架" to Icons.Outlined.MenuBook
+        InkTab.KITCHEN -> "小厨房" to Icons.Outlined.Restaurant
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { focus.clearFocus(); repo.closeStudioPanel() }, modifier = Modifier.heightIn(min = 44.dp)) {
+                Icon(Icons.Outlined.ChevronLeft, contentDescription = "返回工作室")
+                Text("工作室", fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.weight(1f))
+            Surface(shape = RoundedCornerShape(5.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(room, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        HorizontalDivider(thickness = 0.5.dp)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (panel) {
+                InkTab.TODAY -> TodayScreen(repo)
+                InkTab.LEDGER -> LedgerScreen(repo)
+                InkTab.AI -> AiChatScreen(repo)
+                InkTab.WIKI -> WikiScreen(repo)
+                InkTab.KITCHEN -> KitchenScreen(repo)
+            }
+        }
+    }
+}
+
+@Composable
 private fun AccountAvatarButton(repo: InkordRepository) {
     IconButton(onClick = { repo.showAccountCenter = true }) {
         val u = repo.hubUser
@@ -273,6 +306,9 @@ private fun TodayScreen(repo: InkordRepository) {
     var editingReminder by remember { mutableStateOf<ReminderItem?>(null) }
     var addDialogInitialDay by remember { mutableStateOf<String?>(null) }
     var remListFilter by remember { mutableStateOf("全部") }
+    LaunchedEffect(repo.studioPanel, repo.studioRequest) {
+        if (repo.consumeStudioSection(InkTab.TODAY) == "add") addDialogInitialDay = InkFmt.todayString()
+    }
 
     // Calendar state
     val todayStr = InkFmt.todayString()
@@ -295,9 +331,6 @@ private fun TodayScreen(repo: InkordRepository) {
             title = { Text("今天 · ${todayStr.drop(5)}", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
             navigationIcon = { AccountAvatarButton(repo) },
             actions = {
-                IconButton(onClick = { repo.showPixelStudio = true }) {
-                    Icon(Icons.Outlined.GridView, contentDescription = "像素工作室")
-                }
                 if (repo.isLoggedIn && repo.activeFamily != null) {
                     IconButton(onClick = { scope.launch { InkordHubApi.syncFamilyAll(repo); repo.showToast("已同步家庭数据") } }) {
                         Icon(Icons.Outlined.CloudUpload, contentDescription = "同步")
@@ -840,8 +873,8 @@ private fun TodayScreen(repo: InkordRepository) {
                 ) {
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            GlanceTile("本月支出", "¥${InkFmt.yuan(monthExp)}", Modifier.weight(1f)) { repo.selectedTab = InkTab.LEDGER }
-                            GlanceTile("净资产", "¥${InkFmt.yuan(netAssets)}", Modifier.weight(1f)) { repo.selectedTab = InkTab.LEDGER }
+                            GlanceTile("本月支出", "¥${InkFmt.yuan(monthExp)}", Modifier.weight(1f)) { repo.openStudioPanel(InkTab.LEDGER) }
+                            GlanceTile("净资产", "¥${InkFmt.yuan(netAssets)}", Modifier.weight(1f)) { repo.openStudioPanel(InkTab.LEDGER) }
                             GlanceTile("今日事项", "${todayOpenRems.size} 项", Modifier.weight(1f)) { repo.todaySubTab = 1 }
                         }
                     }
@@ -918,7 +951,7 @@ private fun TodayScreen(repo: InkordRepository) {
                         InkGroupCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("今日小厨房餐单", fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { repo.selectedTab = InkTab.KITCHEN }) { Text("去点菜", fontSize = 12.sp) }
+                                TextButton(onClick = { repo.openStudioPanel(InkTab.KITCHEN) }) { Text("去点菜", fontSize = 12.sp) }
                             }
                             if (todayMeals.isEmpty()) {
                                 Text("今天还没有点菜，去「小厨房」选几道想吃的菜吧。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1052,6 +1085,15 @@ private fun LedgerScreen(repo: InkordRepository) {
     var newBookBudget by remember { mutableStateOf("3000") }
     var editingAccount by remember { mutableStateOf<LedgerAccount?>(null) }
     var showAcctDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(repo.studioPanel, repo.studioRequest) {
+        when (repo.consumeStudioSection(InkTab.LEDGER)) {
+            "list" -> subTab = 0
+            "stats" -> subTab = 1
+            "assets" -> subTab = 2
+            "add" -> { subTab = 0; showComposer = true }
+            else -> Unit
+        }
+    }
 
     val scopedEntries = repo.entries.filter {
         it.day.startsWith("${repo.selectedMonth}-") && (repo.activeBookId == "__all__" || it.bookId == repo.activeBookId)
@@ -1858,6 +1900,11 @@ private fun WikiScreen(repo: InkordRepository) {
     var newFolderName by remember { mutableStateOf("") }
     var viewingPdfDoc by remember { mutableStateOf<WikiDoc?>(null) }
     var viewingRichDoc by remember { mutableStateOf<WikiDoc?>(null) }
+    LaunchedEffect(repo.studioPanel, repo.studioRequest) {
+        if (repo.consumeStudioSection(InkTab.WIKI) == "new") {
+            editingDoc = null; showEditor = true
+        }
+    }
 
     val fileImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -2093,6 +2140,14 @@ private fun KitchenScreen(repo: InkordRepository) {
     var reviewRating by remember { mutableIntStateOf(5) }
     var previewingDish by remember { mutableStateOf<KitchenDish?>(null) }
     var replaceTargetDish by remember { mutableStateOf<KitchenDish?>(null) }
+    LaunchedEffect(repo.studioPanel, repo.studioRequest) {
+        when (repo.consumeStudioSection(InkTab.KITCHEN)) {
+            "menu" -> subTab = 0
+            "orders" -> subTab = 1
+            "wishes" -> subTab = 2
+            else -> Unit
+        }
+    }
 
     val dishPhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) newDishImgB64 = repo.compressUriToBase64(uri, maxSide = 480, quality = 75)

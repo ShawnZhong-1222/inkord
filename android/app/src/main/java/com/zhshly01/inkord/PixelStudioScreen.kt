@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.graphics.Color as AndroidColor
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -68,7 +69,7 @@ object AndroidPixelStudioBus {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun PixelStudioScreen(repo: InkordRepository) {
+fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
     val scope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
@@ -103,6 +104,7 @@ fun PixelStudioScreen(repo: InkordRepository) {
             put("selfUserId", repo.hubUser?.id ?: "")
             put("online", repo.isRealtimeConnected)
             put("isDark", isDark)
+            put("themeStyle", repo.themeStyle.key)
             put("todayTodoCount", todayOpen)
             put("todayBadge", todayBadge)
             put("monthExpense", "¥${InkFmt.yuan(monthExp)}")
@@ -122,20 +124,15 @@ fun PixelStudioScreen(repo: InkordRepository) {
         wv.evaluateJavascript(js, null)
     }
 
-    LaunchedEffect(
-        pageLoaded,
-        isDark,
-        repo.isRealtimeConnected,
-        repo.entries.size,
-        repo.reminders.size,
-        repo.wikiDocs.size,
-        repo.kitchenDishes.size,
-        repo.kitchenOrders.size,
-        repo.aiRunning,
-        repo.hubUser?.displayName,
-        repo.activeFamilyId
-    ) {
+    // Observe actual summary values, not just list sizes: edits/completions also refresh the room.
+    val stateFingerprint = buildStateJson().toString()
+    LaunchedEffect(pageLoaded, stateFingerprint) {
         pushStateNow()
+    }
+
+    LaunchedEffect(pageLoaded, visible) {
+        if (pageLoaded) webViewRef?.evaluateJavascript("window.InkordStudioBridge && window.InkordStudioBridge.setPaused(" + (!visible) + ");", null)
+        if (visible) pushStateNow()
     }
 
     LaunchedEffect(pageLoaded) {
@@ -155,6 +152,7 @@ fun PixelStudioScreen(repo: InkordRepository) {
     Box(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
+            update = { view -> view.visibility = if (visible) View.VISIBLE else View.INVISIBLE },
             factory = { ctx ->
                 WebView(ctx).apply {
                     setBackgroundColor(AndroidColor.TRANSPARENT)
@@ -173,23 +171,22 @@ fun PixelStudioScreen(repo: InkordRepository) {
                             mainHandler.post {
                                 val obj = runCatching { JSONObject(rawJson) }.getOrNull() ?: return@post
                                 when (obj.optString("action")) {
-                                    "open_classic" -> repo.showPixelStudio = false
                                     "open_account" -> repo.showAccountCenter = true
                                     "open_settings" -> repo.showGlobalSettings = true
                                     "open_full_chat" -> {
-                                        repo.selectedTab = InkTab.AI
-                                        repo.showPixelStudio = false
+                                        repo.openStudioPanel(InkTab.AI)
                                     }
                                     "navigate" -> {
                                         val tab = obj.optString("tab", "today")
-                                        repo.selectedTab = when (tab) {
+                                        val panel = when (tab) {
                                             "ledger" -> InkTab.LEDGER
                                             "ai" -> InkTab.AI
                                             "wiki" -> InkTab.WIKI
                                             "kitchen" -> InkTab.KITCHEN
-                                            else -> InkTab.TODAY
+                                            "today" -> InkTab.TODAY
+                                            else -> return@post
                                         }
-                                        repo.showPixelStudio = false
+                                        repo.openStudioPanel(panel, obj.optString("section").takeIf { it.isNotBlank() })
                                         val zone = if (tab == "today") "reminders" else tab
                                         val coarse = AndroidPixelStudioBus.coarseStatusForZone(zone)
                                         scope.launch { InkordHubApi.sendWorkbenchActivity(repo, zone, coarse, coarse, "me") }

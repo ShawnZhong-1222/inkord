@@ -4,7 +4,7 @@ import Foundation
 import SwiftUI
 import WidgetKit
 
-enum NativeTab: Hashable {
+enum NativeTab: Hashable, CaseIterable {
     case today
     case ledger
     case chat
@@ -199,7 +199,9 @@ final class InkordEngine: ObservableObject {
     @Published var isCloudConnected: Bool = false
     @Published var cloudLedgerSyncEnabled: Bool = false
     @Published var currentUser: String = ""
-    @Published var selectedTab: NativeTab = .today
+    @Published private(set) var studioPanel: NativeTab?
+    @Published private(set) var studioVisitedPanels: Set<NativeTab> = []
+    @Published var pendingKitchenSection: String?
     @Published var todaySubSection: TodaySubSection = .overview
     @Published var personalTab: PersonalSubTab = .ledger
     @Published var personalNavPath: [PersonalDestination] = []
@@ -224,12 +226,37 @@ final class InkordEngine: ObservableObject {
     @Published var newlyRotatedShortcutToken: String?
     @Published var appearanceMode: InkordAppearanceMode = InkordStore.loadAppearanceMode()
     @Published var themeStyle: InkordThemeStyle = InkordStore.loadThemeStyle()
-    @Published var launchToPixelStudio: Bool = UserDefaults.standard.object(forKey: "inkord.v6.launchPixelStudio") as? Bool ?? true
-    @Published var showPixelStudio: Bool = UserDefaults.standard.object(forKey: "inkord.v6.launchPixelStudio") as? Bool ?? true
+    // One workspace; a room is a local native panel, not a second launch mode.
+    func openStudioPanel(_ panel: NativeTab, section: String? = nil) {
+        switch panel {
+        case .today:
+            switch section ?? "" {
+            case "overview": todaySubSection = .overview
+            case "reminders": todaySubSection = .reminders
+            case "calendar": todaySubSection = .calendar
+            case "add": pendingOpenAddReminder = true
+            default: break
+            }
+        case .ledger:
+            switch section ?? "" {
+            case "list": pendingLedgerSubTab = .list
+            case "stats": pendingLedgerSubTab = .stats
+            case "assets": pendingLedgerSubTab = .assets
+            case "add": pendingLedgerSubTab = .list; pendingOpenLedgerComposer = true
+            default: break
+            }
+        case .wiki:
+            if section == "new" { pendingOpenNewWikiNote = true }
+        case .kitchen:
+            if let section, ["menu", "orders", "wishes"].contains(section) { pendingKitchenSection = section }
+        case .chat: break
+        }
+        studioVisitedPanels.insert(panel)
+        studioPanel = panel
+    }
 
-    func setLaunchToPixelStudio(_ enabled: Bool) {
-        launchToPixelStudio = enabled
-        UserDefaults.standard.set(enabled, forKey: "inkord.v6.launchPixelStudio")
+    func closeStudioPanel() {
+        studioPanel = nil
     }
 
     func setAppearanceMode(_ mode: InkordAppearanceMode) {
@@ -647,14 +674,14 @@ final class InkordEngine: ObservableObject {
     func navigateToPersonal(_ dest: PersonalDestination) {
         switch dest {
         case .ledger:
-            selectedTab = .ledger
+            openStudioPanel(.ledger)
             personalTab = .ledger
         case .reminders:
-            selectedTab = .today
+            openStudioPanel(.today)
             todaySubSection = .reminders
             personalTab = .reminders
         case .kitchen:
-            selectedTab = .kitchen
+            openStudioPanel(.kitchen)
             personalTab = .kitchen
         }
     }
@@ -670,7 +697,6 @@ final class InkordEngine: ObservableObject {
 
     func handleDeepLink(_ url: URL) {
         guard let target = InkordRoute.resolveDeepLink(url) else { return }
-        showPixelStudio = false
         let path = target.path
         if path.hasPrefix("/wiki/personal") || path.hasPrefix("/wiki/life") {
             switch target.fragment {
@@ -693,9 +719,9 @@ final class InkordEngine: ObservableObject {
                 navigateToPersonal(.ledger)
             }
         } else if path.hasPrefix("/menu") {
-            navigateToPersonal(.kitchen)
+            openStudioPanel(.kitchen, section: target.fragment)
         } else if path.hasPrefix("/wiki/chat") || path == "/" {
-            selectedTab = .chat
+            openStudioPanel(.chat)
         } else if path.hasPrefix("/wiki/today") || path.hasPrefix("/wiki/planner") {
             switch target.fragment {
             case "calendar":
@@ -708,12 +734,12 @@ final class InkordEngine: ObservableObject {
             default:
                 todaySubSection = .overview
             }
-            selectedTab = .today
+            openStudioPanel(.today)
         } else if path.hasPrefix("/wiki") {
             if target.fragment == "new" {
                 pendingOpenNewWikiNote = true
             }
-            selectedTab = .wiki
+            openStudioPanel(.wiki)
         }
     }
 

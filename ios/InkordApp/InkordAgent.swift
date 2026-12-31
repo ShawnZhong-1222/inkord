@@ -640,8 +640,8 @@ enum InkordAgentTools {
             tool("wiki_delete", "按文档 ID 删除本机知识库中的一篇笔记或文档", [
                 "id": prop("string", "文档 ID")
             ], required: ["id"]),
-            tool("navigate_app", "直接切换当前墨序 App 显示的页面", [
-                "target": prop("string", "today | ledger | reminders | kitchen | wiki | settings")
+            tool("navigate_app", "打开墨序工作室指定原生功能房间，不改变业务数据", [
+                "target": prop("string", "today | reminders | calendar | ledger | wiki | kitchen | account | settings | ai")
             ], required: ["target"]),
             tool("memory_save", "当用户明确表达长期偏好、习惯或固定规则（如默认账户、饮食禁忌、查手册风格）时，自动写入本机长期记忆卡，跨所有新对话生效", [
                 "category": prop("string", "偏好 | 记账 | 饮食 | 习惯 | 备忘"),
@@ -2341,11 +2341,13 @@ final class InkordAgentController: ObservableObject {
             switch target {
             case "today":
                 engine.todaySubSection = .overview
-                engine.selectedTab = .today
+                engine.openStudioPanel(.today)
             case "ledger": engine.navigateToPersonal(.ledger)
-            case "reminders": engine.navigateToPersonal(.reminders)
+            case "reminders": engine.openStudioPanel(.today, section: "reminders")
+            case "calendar": engine.openStudioPanel(.today, section: "calendar")
             case "kitchen": engine.navigateToPersonal(.kitchen)
-            case "wiki": engine.selectedTab = .wiki
+            case "ai": engine.openStudioPanel(.chat)
+            case "wiki": engine.openStudioPanel(.wiki)
             case "account", "login": engine.openAccountCenter()
             case "settings": engine.openGlobalSettings()
             default: return (false, #"{"error":"未知页面目标"}"#)
