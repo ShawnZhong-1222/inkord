@@ -107,6 +107,7 @@ struct PixelStudioNativeView: View {
             "wikiCount": engine.wikiStore.notes.count,
             "kitchenDishesCount": engine.kitchenStore.dishes.count,
             "todayMealsText": meals.prefix(3).joined(separator: "、"),
+            "aiBusy": agent.isRunning,
             "aiModelLabel": agent.isRunning ? "思考中…" : (agent.settings.model.isEmpty ? "小墨就绪" : String(agent.settings.model.prefix(12))),
             "familyName": hub.activeFamily?.name ?? "",
             "familyId": hub.activeFamily?.id ?? ""
@@ -149,7 +150,7 @@ struct PixelStudioNativeView: View {
                 lastStreamedText = txt
                 bridge.pushEvent([
                     "type": "agent_stream",
-                    "text": String(txt.prefix(360)),
+                    "text": String(txt.prefix(8000)),
                     "done": !agent.isRunning
                 ])
             }
@@ -161,7 +162,7 @@ struct PixelStudioNativeView: View {
                 if !txt.isEmpty {
                     bridge.pushEvent([
                         "type": "agent_stream",
-                        "text": String(txt.prefix(360)),
+                        "text": String(txt.prefix(8000)),
                         "done": true
                     ])
                 }
@@ -206,8 +207,20 @@ struct PixelStudioNativeView: View {
         case "dispatch_prompt":
             let text = (payload["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !text.isEmpty else { return }
+            if agent.isRunning {
+                bridge.pushEvent(["type": "dispatch_rejected", "text": text])
+                return
+            }
             lastStreamedText = ""
+            let previousLastID = agent.messages.last?.id
             agent.send(userText: text)
+            if let last = agent.messages.last, last.id != previousLastID, last.role == "assistant" {
+                bridge.pushEvent(["type": "agent_stream", "text": String(last.text.prefix(8000)), "done": true])
+            } else if agent.messages.last?.role == "user" {
+                // The agent sets isRunning asynchronously; keep the composer locked until its state callback.
+                return
+            }
+            bridge.pushState(currentStatePayload)
         case "poke_family":
             let targetUid = (payload["targetUserId"] as? String) ?? ""
             let emoji = (payload["emoji"] as? String) ?? "👋 拍了拍你"

@@ -202,7 +202,7 @@
 
   /* Quick Module Dock */
   .dock {
-    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; flex-shrink: 0;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; flex-shrink: 0;
   }
   .dock-btn {
     border: 1px solid var(--border); background: var(--card); color: var(--fg);
@@ -281,6 +281,38 @@
     .tb-title { font-size:14px; }
   }
   @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:0s !important; transition-duration:0s !important; } }
+
+  /* One persistent composer; scene events never cover interactive controls. */
+  .main { min-height:0; }
+  .dispatch-card { margin:0 10px 8px; padding:8px; border-radius:12px; gap:5px; max-height:55%; overflow:auto; }
+  .composer-head { display:flex; justify-content:space-between; align-items:center; gap:6px; font-size:13px; font-weight:700; min-height:44px; }
+  .composer-head small { font-size:10px; color:var(--muted); display:inline-block; vertical-align:middle; max-width:100px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .composer-head button,.dispatch-send,.quick-pill { min-height:44px; }
+  .dispatch-input { min-height:44px; font-size:16px; user-select:text; -webkit-user-select:text; }
+  .conversation-reply { border:1px solid var(--border); padding:7px; border-radius:8px; background:var(--card2); }
+  .conversation-reply.hidden { display:none; }
+  .conversation-reply .sheet-title,.conversation-reply .sheet-body,.conversation-reply .sheet-close { color:var(--fg); }
+  .conversation-reply .sheet-tag { color:var(--accent); background:var(--card); }
+  .conversation-reply .sheet-body { max-height:100px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }
+  .conversation-reply .sheet-close { min-width:44px; min-height:44px; }
+  .feed-card { position:absolute; top:42px; left:10px; width:55%; padding:0; z-index:7; background:transparent; border:none; border-radius:0; pointer-events:none; color:white; text-shadow:0 1px 2px #000, 1px 0 2px #000,-1px 0 2px #000,0 -1px 2px #000; }
+  .feed-head { display:block; margin:0 0 2px; color:#fff; font-size:10px; font-weight:700; }
+  .feed-head #familyOnlineLabel { display:inline; padding-left:4px; font-size:9px; }
+  .feed-list { gap:1px; }
+  .feed-item { font-size:10px; line-height:1.2; gap:3px; }
+  .feed-time { color:#fff; font-size:9px; }
+  .feed-tag { padding:0; color:#fff; background:transparent; font-size:9px; }
+  .feed-msg { color:#fff; min-width:0; }
+  .feed-item:nth-child(n+4) { display:none; }
+  .feed-time { display:none; }
+  .feed-item,.feed-tag { font-size:11px; }
+  .feed-msg { font-weight:600; }
+  .feed-head { font-size:11px; }
+  .last-question { font-size:12px; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; max-height:42px; overflow:auto; }
+  .dispatch-send:disabled,.quick-pill:disabled { opacity:.45; cursor:default; }
+  .conversation-reply { min-height:0; flex-shrink:1; }
+  .dispatch-row,.pills-row,.composer-head { flex-shrink:0; }
+  @media(max-height:520px) { .dispatch-card { max-height:65%; } .conversation-reply .sheet-body{max-height:55px;} }
 </style>
 </head>
 <body>
@@ -327,25 +359,18 @@
           </div>
         </div>
 
+    <!-- Real-Time Studio Activity Strip -->
+    <section class="feed-card">
+      <div class="feed-head">
+        <span>📡 工作室实时动态</span>
+        <span id="familyOnlineLabel">家庭：单人模式</span>
+      </div>
+      <ul id="feedList" class="feed-list"></ul>
+    </section>
         <!-- Crisp Retina Text Layer -->
         <div id="hdOverlay" class="hd-overlay"></div>
 
-        <!-- Streaming AI Floating Bubble Card -->
-        <div id="aiStreamCard" class="sheet-card hidden">
-          <div class="sheet-head">
-            <div class="sheet-title">
-              <span>🤖 小墨实时汇报</span>
-              <span id="aiStreamTag" class="sheet-tag">思考中</span>
-            </div>
-            <div>
-              <button id="btnOpenChat" class="sheet-btn" style="padding:3px 8px;font-size:11px;margin-right:4px;">进入对话 →</button>
-              <button id="btnCloseStream" class="sheet-close">✕</button>
-            </div>
-          </div>
-          <div id="aiStreamBody" class="sheet-body"></div>
-        </div>
-
-        <!-- Interactive Inspect / Poke Card -->
+<!-- Interactive Inspect / Poke Card -->
         <div id="inspectCard" class="sheet-card hidden">
           <div class="sheet-head">
             <div id="inspectTitle" class="sheet-title"></div>
@@ -366,9 +391,6 @@
       <button class="dock-btn" data-nav="ledger">
         <span class="em">💴</span><span class="lb">记账</span><span id="statLedger" class="sub">本月 ¥0</span>
       </button>
-      <button class="dock-btn" data-nav="ai">
-        <span class="em">✨</span><span class="lb">AI</span><span id="statAi" class="sub">小墨就绪</span>
-      </button>
       <button class="dock-btn" data-nav="wiki">
         <span class="em">📚</span><span class="lb">知识库</span><span id="statWiki" class="sub">0 份文档</span>
       </button>
@@ -377,11 +399,28 @@
       </button>
     </section>
 
-    <!-- Lightweight Quick Dispatch Bar -->
-    <section class="dispatch-card">
-      <div class="dispatch-row">
-        <input id="dispatchInput" class="dispatch-input" type="text" placeholder="直接吩咐小墨（查手册 / 记账 / 提醒 / 今晚吃啥）…" />
-        <button id="btnSend" class="dispatch-send">派活</button>
+
+  </main>
+    <!-- Unified AI conversation and task composer -->
+    <section class="dispatch-card" aria-label="小墨对话">
+      <div class="composer-head"><span>小墨 AI <small id="statAi">小墨就绪</small></span><button id="btnOpenChat" class="btn-chip" aria-label="展开完整对话">展开对话 ↗</button></div>
+              <!-- Streaming AI Floating Bubble Card -->
+        <div id="aiStreamCard" class="conversation-reply hidden">
+          <div class="sheet-head">
+            <div class="sheet-title">
+              <span>小墨</span>
+              <span id="aiStreamTag" class="sheet-tag">处理中</span>
+            </div>
+            <div>
+              <button id="btnCloseStream" class="sheet-close">✕</button>
+            </div>
+          </div>
+          <div id="studioLastQuestion" class="last-question" hidden></div><div id="aiStreamBody" class="sheet-body"></div>
+        </div>
+
+        <div class="dispatch-row">
+        <input id="dispatchInput" class="dispatch-input" type="text" placeholder="跟小墨说点什么…" aria-label="输入问题或任务" />
+        <button id="btnSend" class="dispatch-send">发送</button>
       </div>
       <div class="pills-row">
         <button class="quick-pill" data-prompt="帮我看看今天有什么提醒事项和日历安排">📋 查今日安排</button>
@@ -390,16 +429,6 @@
         <button class="quick-pill" data-prompt="列出我本地知识库里现有的文档清单">📚 查知识库</button>
       </div>
     </section>
-
-    <!-- Real-Time Studio Activity Strip -->
-    <section class="feed-card">
-      <div class="feed-head">
-        <span>📡 工作室实时动态</span>
-        <span id="familyOnlineLabel">家庭：单人模式</span>
-      </div>
-      <ul id="feedList" class="feed-list"></ul>
-    </section>
-  </main>
 </div>
 
 <script>
@@ -493,6 +522,7 @@
     kitchenDishesCount: 0,
     todayMealsText: '',
     aiModelLabel: '小墨就绪',
+    aiBusy: false,
     familyName: '',
     familyId: ''
   };
@@ -1086,14 +1116,12 @@
   function setStatus(s) { document.getElementById('statusSub').textContent = s; }
 
   function showStreamCard(tag, text) {
-    document.getElementById('inspectCard').classList.add('hidden');
     document.getElementById('aiStreamCard').classList.remove('hidden');
     document.getElementById('aiStreamTag').textContent = tag;
     document.getElementById('aiStreamBody').textContent = text;
   }
 
   function showInspect(title, desc, buttons) {
-    document.getElementById('aiStreamCard').classList.add('hidden');
     const c = document.getElementById('inspectCard');
     document.getElementById('inspectTitle').textContent = title;
     document.getElementById('inspectDesc').textContent = desc;
@@ -1112,7 +1140,7 @@
   function updateFamilyLabel() {
     const cnt = familyActors.size;
     document.getElementById('familyOnlineLabel').textContent =
-      cnt > 0 ? `家庭在线：${cnt} 位成员` : (appState.familyName ? `家庭「${appState.familyName}」暂无他人在线` : '单人模式');
+      cnt > 0 ? `在线：${cnt} 位成员` : (appState.familyName ? '无人在线' : '单人');
   }
 
   function ensureFamilyActor(userId, displayName, zoneId) {
@@ -1159,7 +1187,7 @@
         setBubble(coreActors.xiaomo, evt.text || '深度思考中…', 6);
       });
       showStreamCard('思考中', evt.text || '小墨正在整理思路并调取工具…');
-      pushLog(evt.text || '小墨开始深度思考', 'AI');
+      pushLog('小墨正在处理对话或任务', 'AI');
     } else if (type === 'agent_tool') {
       const z = ZONES[evt.zone] || ZONES.ai;
       const accMap = { wiki: 'book', ledger: 'abacus', kitchen: 'chef', ai: 'think', mcp: 'think', reminders: null };
@@ -1174,9 +1202,16 @@
         if (z.id === 'ai') aiGlow = 5;
       });
       pushLog(evt.label || `调用工具 (${z.tag})`, '工具');
+    } else if (type === 'dispatch_rejected') {
+      setComposerBusy(true);
+      const input=document.getElementById('dispatchInput');
+      if (!input.value) input.value=evt.text||'';
+      showStreamCard('等待处理','上一条消息还在处理中，原输入已保留。');
     } else if (type === 'agent_stream') {
+      if (evt.done && document.getElementById('aiStreamTag').textContent==='已完成' && document.getElementById('aiStreamBody').textContent===(evt.text||'')) { setComposerBusy(false); return; }
       showStreamCard(evt.done ? '已完成' : '流式回复中', evt.text || '');
       if (evt.done) {
+        setComposerBusy(false);
         setStatus('小墨已完成本次任务');
         spawnParticles(coreActors.xiaomo.x, coreActors.xiaomo.y - 22, 'spark', 6);
       }
@@ -1261,6 +1296,7 @@
   function applyState(st) {
     if (!st || typeof st !== 'object') return;
     Object.assign(appState, st);
+    if (typeof st.aiBusy === 'boolean') setComposerBusy(st.aiBusy);
     if (['ink','bamboo','ocean','amber','plum'].includes(st.themeStyle)) document.documentElement.dataset.theme = st.themeStyle;
     if (st.isDark === false) document.documentElement.classList.add('theme-light');
     else if (st.isDark === true) document.documentElement.classList.remove('theme-light');
@@ -1319,10 +1355,18 @@
     return true;
   }
 
+  function setComposerBusy(busy) {
+    appState.aiBusy = busy;
+    document.getElementById('btnSend').disabled = busy;
+    document.querySelectorAll('.quick-pill').forEach(b=>b.disabled=busy);
+  }
   function dispatchPrompt(raw) {
     const text = String(raw || '').trim();
-    if (!text) return;
-    if (routeSpokenNavigation(text)) return;
+    if (!text || appState.aiBusy) return false;
+    if (routeSpokenNavigation(text)) return true;
+    const q=document.getElementById('studioLastQuestion');
+    q.textContent='我：'+text; q.hidden=false;
+    setComposerBusy(true);
     const handledNative = sendToNative({ action: 'dispatch_prompt', text });
     if (!handledNative) {
       // Browser standalone preview fallback
@@ -1336,8 +1380,9 @@
         handleStudioEvent({ type: 'agent_stream', done: true, text: `已模拟执行「${text}」（接入 App 后将由你的真实墨序 AI 流式回复）。` });
       }, 900);
     } else {
-      handleStudioEvent({ type: 'agent_thinking', text: `收到派活「${text}」，正在调用墨序 AI…` });
+      handleStudioEvent({ type: 'agent_thinking', text: '收到消息，正在调用小墨…' });
     }
+    return true;
   }
 
   // Canvas Hit-Test
@@ -1364,9 +1409,9 @@
       if (!a.visible) continue;
       if (Math.abs(x - a.x) <= 20 && y >= a.y - 40 && y <= a.y + 12) {
         if (a.kind === 'xiaomo') {
-          showInspect('🤖 小墨 AI 助手', '已装载 39+ 墨序工具，可直接向我派活或进入完整对话页。', [
-            { label: '⚡ 立刻派活', primary: true, onClick: () => { document.getElementById('inspectCard').classList.add('hidden'); document.getElementById('dispatchInput').focus(); } },
-            { label: '💬 打开 AI 对话', onClick: () => sendToNative({ action: 'open_full_chat' }) }
+          showInspect('🤖 小墨 AI 助手', '在底部同一个对话框提问或交办任务。', [
+            { label: '💬 继续对话', primary: true, onClick: () => { document.getElementById('inspectCard').classList.add('hidden'); document.getElementById('dispatchInput').focus(); } },
+            { label: '查看完整对话', onClick: () => sendToNative({ action: 'open_full_chat' }) }
           ]);
         } else if (a.kind === 'family') {
           showInspect(`👩 ${a.name}（在线室友）`, '发一个 1 秒 SSE 像素互动表情到对方房间：', [
@@ -1429,8 +1474,8 @@
     };
   });
   const inp = document.getElementById('dispatchInput');
-  document.getElementById('btnSend').onclick = () => { dispatchPrompt(inp.value); inp.value = ''; };
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { dispatchPrompt(inp.value); inp.value = ''; } });
+  document.getElementById('btnSend').onclick = () => { if (dispatchPrompt(inp.value)) inp.value = ''; };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { if (dispatchPrompt(inp.value)) inp.value = ''; } });
   document.querySelectorAll('.quick-pill').forEach(b => {
     b.onclick = () => dispatchPrompt(b.dataset.prompt);
   });
@@ -1442,7 +1487,7 @@
     setPaused
   };
 
-  pushLog('墨序像素工作室 v6.1.0 就绪（高清 480×336 + 视网膜清晰文字）', '系统');
+  pushLog('墨序像素工作室 v6.1.1 就绪（高清 480×336 + 视网膜清晰文字）', '系统');
   syncRetinaOverlay();
   updateRunning();
 })();

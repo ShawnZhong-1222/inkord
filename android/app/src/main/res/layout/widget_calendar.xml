@@ -41,6 +41,8 @@
 
         <TextView
             android:id="@+id/calWidgetTitle"
+                android:drawableStart="@drawable/widget_pixel_mark"
+                android:drawablePadding="4dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"

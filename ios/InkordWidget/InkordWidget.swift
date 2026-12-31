@@ -81,6 +81,39 @@ private struct InkPalette {
     }
 }
 
+// Static pixel corner trim; preserves widget clipping and lock-screen behavior.
+private struct PixelWidgetPaper: View {
+    let palette: InkPalette
+    var body: some View {
+        ZStack {
+            palette.paper
+            VStack {
+                HStack {
+                    pixelCorner
+                    Spacer()
+                    pixelCorner.rotationEffect(.degrees(90))
+                }
+                Spacer()
+                HStack {
+                    pixelCorner.rotationEffect(.degrees(270))
+                    Spacer()
+                    pixelCorner.rotationEffect(.degrees(180))
+                }
+            }
+            .padding(4)
+            .accessibilityHidden(true)
+        }
+    }
+    private var pixelCorner: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(palette.accent).frame(width: 15, height: 3)
+            Rectangle().fill(palette.accent).frame(width: 3, height: 15)
+            Rectangle().fill(palette.accent.opacity(0.65)).frame(width: 3, height: 3).offset(x: 6, y: 6)
+        }
+        .frame(width: 15, height: 15, alignment: .topLeading)
+    }
+}
+
 private let widgetCategoryColors: [Color] = [
     .blue, .orange, .green, .purple, .pink
 ]
@@ -117,7 +150,7 @@ struct LedgerBudgetWidgetView: View {
             if family == .accessoryRectangular || family == .accessoryCircular {
                 Color.clear
             } else {
-                palette.paper
+                PixelWidgetPaper(palette: palette)
             }
         }
     }
@@ -169,7 +202,7 @@ struct LedgerBudgetWidgetView: View {
                     }
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            Capsule().fill(palette.line)
+                            Rectangle().fill(palette.line)
                             Capsule()
                                 .fill(l.isOverBudget ? palette.warn : palette.ink)
                                 .frame(width: max(4, geo.size.width * min(1.0, l.budgetRatio)))
@@ -238,7 +271,7 @@ struct LedgerBudgetWidgetView: View {
                                     .foregroundStyle(l.isOverBudget ? palette.warn : palette.muted)
                                 GeometryReader { geo in
                                     ZStack(alignment: .leading) {
-                                        Capsule().fill(palette.line)
+                                        Rectangle().fill(palette.line)
                                         Capsule()
                                             .fill(l.isOverBudget ? palette.warn : palette.ink)
                                             .frame(width: max(4, geo.size.width * min(1.0, l.budgetRatio)))
@@ -254,7 +287,7 @@ struct LedgerBudgetWidgetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(9)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
                 }
 
                 // Right: Recent 3 Entries
@@ -286,7 +319,7 @@ struct LedgerBudgetWidgetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(9)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
                 }
             }
         }
@@ -359,7 +392,7 @@ struct AssetsWidgetView: View {
             }
         }
         .foregroundStyle(palette.ink)
-        .containerBackground(for: .widget) { palette.paper }
+        .containerBackground(for: .widget) { PixelWidgetPaper(palette: palette) }
         .widgetURL(InkordRoute.deepLinkURL(path: "/wiki/personal#assets"))
     }
 
@@ -394,9 +427,9 @@ struct AssetsWidgetView: View {
                 let assetRatio = CGFloat(min(1.0, max(0.08, assetsVal / denom)))
                 GeometryReader { geo in
                     HStack(spacing: 2) {
-                        Capsule().fill(palette.ok).frame(width: max(4, geo.size.width * assetRatio - 1))
+                        Rectangle().fill(palette.ok).frame(width: max(4, geo.size.width * assetRatio - 1))
                         if debtVal > 0 {
-                            Capsule().fill(palette.warn)
+                            Rectangle().fill(palette.warn)
                         }
                     }
                 }
@@ -416,7 +449,7 @@ struct AssetsWidgetView: View {
                 }
             }
             .padding(8)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
         }
     }
 
@@ -442,8 +475,8 @@ struct AssetsWidgetView: View {
                 let assetRatio = CGFloat(min(1.0, max(0.08, assetsVal / denom)))
                 GeometryReader { geo in
                     HStack(spacing: 2) {
-                        Capsule().fill(palette.ok).frame(width: max(4, geo.size.width * assetRatio - 1))
-                        if debtVal > 0 { Capsule().fill(palette.warn) }
+                        Rectangle().fill(palette.ok).frame(width: max(4, geo.size.width * assetRatio - 1))
+                        if debtVal > 0 { Rectangle().fill(palette.warn) }
                     }
                 }
                 .frame(height: 4)
@@ -458,7 +491,7 @@ struct AssetsWidgetView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(10)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("主要账户")
@@ -487,7 +520,7 @@ struct AssetsWidgetView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(10)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
         }
     }
 }
@@ -560,7 +593,7 @@ struct CategoryRankWidgetView: View {
                             }
                             GeometryReader { geo in
                                 ZStack(alignment: .leading) {
-                                    Capsule().fill(palette.line)
+                                    Rectangle().fill(palette.line)
                                     Capsule()
                                         .fill(barColor)
                                         .frame(width: max(4, geo.size.width * min(1.0, item.percent)))
@@ -574,7 +607,7 @@ struct CategoryRankWidgetView: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(palette.ink)
-        .containerBackground(for: .widget) { palette.paper }
+        .containerBackground(for: .widget) { PixelWidgetPaper(palette: palette) }
         .widgetURL(InkordRoute.deepLinkURL(path: "/wiki/personal#stats"))
     }
 }
@@ -635,7 +668,7 @@ struct QuickActionsWidgetView: View {
             }
         }
         .foregroundStyle(palette.ink)
-        .containerBackground(for: .widget) { palette.paper }
+        .containerBackground(for: .widget) { PixelWidgetPaper(palette: palette) }
     }
 
     private func actionTile(title: String, icon: String, color: Color, path: String) -> some View {
@@ -650,9 +683,9 @@ struct QuickActionsWidgetView: View {
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 3, style: .circular)
                     .stroke(palette.line, lineWidth: 0.6)
             )
         }
@@ -696,7 +729,7 @@ struct TodayRemindersWidgetView: View {
         }
         .foregroundStyle(palette.ink)
         .containerBackground(for: .widget) {
-            family == .accessoryRectangular ? Color.clear : palette.paper
+            if family == .accessoryRectangular { Color.clear } else { PixelWidgetPaper(palette: palette) }
         }
     }
 
@@ -848,8 +881,8 @@ struct TodayRemindersWidgetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(9)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(palette.line, lineWidth: 0.6))
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+                    .overlay(RoundedRectangle(cornerRadius: 3, style: .circular).stroke(palette.line, lineWidth: 0.6))
 
                     // Right: 提醒事项
                     VStack(alignment: .leading, spacing: 5) {
@@ -886,8 +919,8 @@ struct TodayRemindersWidgetView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .padding(9)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(palette.line, lineWidth: 0.6))
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+                    .overlay(RoundedRectangle(cornerRadius: 3, style: .circular).stroke(palette.line, lineWidth: 0.6))
                 }
             } else {
                 // Large: Two distinct elevated cards (Top: 今日事项, Bottom: 提醒事项)
@@ -1151,8 +1184,8 @@ struct CalendarRemindersWidgetView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(8)
-                .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(palette.line, lineWidth: 0.6))
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+                .overlay(RoundedRectangle(cornerRadius: 3, style: .circular).stroke(palette.line, lineWidth: 0.6))
             }
 
             // Right: Reminders List (Split: 今日事项 vs 提醒事项)
@@ -1205,12 +1238,12 @@ struct CalendarRemindersWidgetView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(8)
-            .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(palette.line, lineWidth: 0.6))
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
+            .overlay(RoundedRectangle(cornerRadius: 3, style: .circular).stroke(palette.line, lineWidth: 0.6))
         }
         .foregroundStyle(palette.ink)
         .containerBackground(for: .widget) {
-            palette.paper
+            PixelWidgetPaper(palette: palette)
         }
     }
 
@@ -1329,7 +1362,7 @@ struct WikiNotesWidgetView: View {
                             }
                             .padding(.horizontal, 9)
                             .padding(.vertical, 6)
-                            .background(palette.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
                         }
                     }
                 }
@@ -1342,7 +1375,7 @@ struct WikiNotesWidgetView: View {
             }
         }
         .foregroundStyle(palette.ink)
-        .containerBackground(for: .widget) { palette.paper }
+        .containerBackground(for: .widget) { PixelWidgetPaper(palette: palette) }
         .widgetURL(InkordRoute.deepLinkURL(path: "/wiki"))
     }
 }
@@ -1386,7 +1419,7 @@ struct InkordWidgetEntryView: View {
         }
         .foregroundStyle(palette.ink)
         .containerBackground(for: .widget) {
-            palette.paper
+            PixelWidgetPaper(palette: palette)
         }
     }
 
@@ -1564,7 +1597,7 @@ struct InkordWidgetEntryView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
                 }
 
                 // Card 2: Interactive Today's Reminders
@@ -1631,7 +1664,7 @@ struct InkordWidgetEntryView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-                .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
 
                 // Card 3: Kitchen or Recent Ledger Entries
                 if !s.kitchen.meals.isEmpty {
@@ -1652,7 +1685,7 @@ struct InkordWidgetEntryView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
-                        .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
                     }
                 } else if let recents = s.ledger?.recentEntries, !recents.isEmpty {
                     Link(destination: InkordRoute.deepLinkURL(path: "/wiki/personal#ledger")) {
@@ -1676,7 +1709,7 @@ struct InkordWidgetEntryView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(10)
-                        .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
                     }
                 }
             } else {
@@ -1745,7 +1778,7 @@ struct InkordWidgetEntryView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(10)
-        .background(palette.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(palette.card, in: RoundedRectangle(cornerRadius: 3, style: .circular))
     }
 
     private func mealLineText(_ meal: InkordSummary.MealEntry) -> String {

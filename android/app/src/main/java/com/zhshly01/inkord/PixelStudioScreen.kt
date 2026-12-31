@@ -111,6 +111,7 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
             put("wikiCount", repo.wikiDocs.size)
             put("kitchenDishesCount", repo.kitchenDishes.size)
             put("todayMealsText", meals)
+            put("aiBusy", repo.aiRunning)
             put("aiModelLabel", modelLabel)
             put("familyName", repo.activeFamily?.name ?: "")
             put("familyId", repo.activeFamily?.id ?: "")
@@ -194,7 +195,23 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
                                     "dispatch_prompt" -> {
                                         val text = obj.optString("text", "").trim()
                                         if (text.isNotEmpty()) {
-                                            scope.launch { InkordAndroidAgent.send(repo, text) }
+                                            if (repo.aiRunning) {
+                                                val evt = JSONObject().put("type", "dispatch_rejected").put("text", text)
+                                                webViewRef?.evaluateJavascript("window.InkordStudioBridge.pushEvent($evt);", null)
+                                            } else {
+                                                scope.launch {
+                                                    val conversationId = repo.activeConversation.id
+                                                    val previousLastId = repo.activeConversation.messages.lastOrNull()?.id
+                                                    InkordAndroidAgent.send(repo, text)
+                                                    val last = repo.activeConversation.messages.lastOrNull()
+                                                    if (repo.activeConversation.id == conversationId && last != null &&
+                                                        last.id != previousLastId && last.role == "assistant") {
+                                                        val evt = JSONObject().put("type", "agent_stream").put("text", last.text.take(8000)).put("done", true)
+                                                        webViewRef?.evaluateJavascript("window.InkordStudioBridge.pushEvent($evt);", null)
+                                                    }
+                                                    pushStateNow()
+                                                }
+                                            }
                                         }
                                     }
                                     "poke_family" -> {

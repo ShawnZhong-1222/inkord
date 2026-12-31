@@ -1187,7 +1187,7 @@ object InkordAndroidAgent {
                         reasoning = if (repo.showThinkingCard) reasoningAcc.toString() else "",
                         traces = traces.toList()
                     ))
-                    AndroidPixelStudioBus.emit(JSONObject().put("type", "agent_stream").put("text", finalAns.take(360)).put("done", true))
+                    AndroidPixelStudioBus.emit(JSONObject().put("type", "agent_stream").put("text", finalAns.take(8000)).put("done", true))
                     return
                 }
 
