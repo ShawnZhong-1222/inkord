@@ -1,0 +1,276 @@
+package com.zhshly01.inkord
+
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import java.io.File
+
+// MARK: - Single Pixel Studio Scaffold (persistent native room panels)
+
+@Composable
+fun InkordAppRoot(repo: InkordRepository) {
+    val snackbarHost = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(repo.toastText) {
+        val t = repo.toastText
+        if (t != null) {
+            snackbarHost.showSnackbar(t, duration = SnackbarDuration.Short)
+            repo.toastText = null
+        }
+    }
+
+    LaunchedEffect(repo.isLoggedIn, repo.activeFamilyId) {
+        if (repo.isLoggedIn) {
+            InkordHubApi.refreshMe(repo)
+            InkordHubApi.checkAppUpdate(repo, silent = true, autoPrompt = true)
+            if (repo.activeFamily != null) {
+                InkordHubApi.syncFamilyAll(repo)
+            }
+            InkordHubApi.startRealtime(scope, repo)
+        } else {
+            InkordHubApi.stopRealtime(repo)
+        }
+    }
+
+    LaunchedEffect(repo.isLoggedIn, repo.autoCloudSyncEnabled, repo.autoCloudSyncMode, repo.autoCloudSyncHour, repo.autoCloudSyncMinute, repo.autoCloudSyncIntervalHours) {
+        if (repo.isLoggedIn && repo.autoCloudSyncEnabled) {
+            while (true) {
+                InkordHubApi.checkAndRunScheduledBackup(repo)
+                kotlinx.coroutines.delay(60_000L)
+            }
+        }
+    }
+
+    InkordTheme(appearanceMode = repo.appearanceMode, themeStyle = repo.themeStyle) {
+        val focus = LocalFocusManager.current
+        BackHandler(enabled = repo.studioPanel != null && !repo.showAccountCenter && !repo.showGlobalSettings && !repo.showUpdatePrompt) {
+            focus.clearFocus()
+            repo.closeStudioPanel()
+        }
+        Scaffold(snackbarHost = { SnackbarHost(snackbarHost) }) { innerPadding ->
+            Box(Modifier.fillMaxSize()) {
+                // Keep a single chat instance and scene mounted. Only an explicit route opens the agent.
+                val showWorkspace = repo.studioPanel == null || repo.studioPanel == InkTab.AI
+                BoxWithConstraints(Modifier.fillMaxSize().zIndex(0f).padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
+                    .then(if (repo.studioPanel == InkTab.AI) Modifier.imePadding() else Modifier)
+                    .then(if (showWorkspace) Modifier else Modifier.alpha(0f).clearAndSetSemantics {})) {
+                    // IME insets never decide navigation or collapse the home scene.
+                    val agentOpen = repo.studioPanel == InkTab.AI
+                    val stageHeight = if (agentOpen) 0.dp else minOf(maxHeight * 0.49f, 440.dp)
+                    Column(Modifier.fillMaxSize().studioBrickPaper(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.outline)) {
+                        Box(Modifier.fillMaxWidth().height(stageHeight)) {
+                            PixelStudioScreen(repo = repo, visible = repo.studioPanel == null && stageHeight > 0.dp)
+                        }
+                        if (stageHeight > 0.dp) HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.outline)
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            AiChatScreen(repo, embedded = true, showEmbeddedSettings = agentOpen)
+                        }
+                    }
+                }
+                // Keep a room's Compose state (search, cart, scroll, draft) for the current app session.
+                InkTab.entries.forEach { panel ->
+                    if (panel != InkTab.AI && repo.studioVisitedPanels.contains(panel)) {
+                        key(panel) {
+                            val active = repo.studioPanel == panel
+                            Box(
+                                Modifier.fillMaxSize()
+                                    .zIndex(if (active) 1f else -1f)
+                                    .alpha(if (active) 1f else 0f)
+                                    .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
+                                    .padding(innerPadding)
+                                    .background(MaterialTheme.colorScheme.background)
+                            ) {
+                                StudioRoomPanel(repo, panel)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (repo.showAccountCenter) AccountCenterSheet(repo = repo, onDismiss = { repo.showAccountCenter = false })
+        if (repo.showFamilyReminderCenter) FamilyDirectRemindersSheet(repo) { repo.showFamilyReminderCenter = false }
+        if (repo.showGlobalSettings) GlobalSettingsSheet(repo = repo, onDismiss = { repo.showGlobalSettings = false })
+
+        val updateRel = repo.latestAndroidRelease
+        if (repo.showUpdatePrompt && updateRel != null) {
+            val mb = "%.2f MB".format(updateRel.size / (1024.0 * 1024.0))
+            AlertDialog(
+                onDismissRequest = { if (!repo.updateDownloading) repo.showUpdatePrompt = false },
+                icon = { Icon(Icons.Filled.SystemUpdate, contentDescription = null) },
+                title = { Text("发现墨序新版本 v${updateRel.version}", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "v${repo.currentAppVersionName()} → v${updateRel.version} (Build ${updateRel.build} · $mb)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (updateRel.notes.isNotBlank()) {
+                            Text(
+                                updateRel.notes,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 180.dp)
+                                    .verticalScroll(rememberScrollState())
+                            )
+                        }
+                        if (repo.updateDownloading) {
+                            LinearProgressIndicator(
+                                progress = { repo.updateProgress },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (repo.updateStatusMsg.isNotBlank()) {
+                            Text(
+                                repo.updateStatusMsg,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { scope.launch { InkordHubApi.downloadAndInstallAndroidApk(repo) } },
+                        enabled = !repo.updateDownloading
+                    ) {
+                        Text(if (repo.updateDownloading) "下载中 ${(repo.updateProgress * 100).toInt()}%" else "立即下载并安装")
+                    }
+                },
+                dismissButton = {
+                    if (!repo.updateDownloading) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(onClick = { repo.skipUpdateBuild(updateRel.build) }) {
+                                Text("跳过此版", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { repo.showUpdatePrompt = false }) {
+                                Text("稍后再说", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudioRoomPanel(repo: InkordRepository, panel: InkTab) {
+    val focus = LocalFocusManager.current
+    val (room, icon) = when (panel) {
+        InkTab.TODAY -> "日历墙" to Icons.Outlined.CalendarToday
+        InkTab.LEDGER -> "财务桌" to Icons.Outlined.AccountBalanceWallet
+        InkTab.AI -> "小墨工位" to Icons.Outlined.AutoAwesome
+        InkTab.WIKI -> "书架" to Icons.Outlined.MenuBook
+        InkTab.KITCHEN -> "小厨房" to Icons.Outlined.Restaurant
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { focus.clearFocus(); repo.closeStudioPanel() }, modifier = Modifier.heightIn(min = 44.dp)) {
+                Icon(Icons.Outlined.ChevronLeft, contentDescription = "返回工作室")
+                Text("工作室", fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.weight(1f))
+            Surface(shape = StudioPixel, color = MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)) {
+                Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StudioGlyph(when(panel) { InkTab.TODAY -> "today"; InkTab.LEDGER -> "ledger"; InkTab.WIKI -> "wiki"; InkTab.KITCHEN -> "kitchen"; else -> "ai" }, Modifier.size(22.dp))
+                    Text(room, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.outline)
+        Box(Modifier.weight(1f).fillMaxWidth().studioBrickPaper(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.outline)) {
+            when (panel) {
+                InkTab.TODAY -> TodayScreen(repo)
+                InkTab.LEDGER -> LedgerScreen(repo)
+                InkTab.AI -> Unit
+                InkTab.WIKI -> WikiScreen(repo)
+                InkTab.KITCHEN -> KitchenScreen(repo)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AccountAvatarButton(repo: InkordRepository) {
+    IconButton(onClick = { repo.showAccountCenter = true }) {
+        val u = repo.hubUser
+        if (repo.isLoggedIn && u != null) {
+            Box(contentAlignment = Alignment.BottomEnd) {
+                Box(
+                    modifier = Modifier.size(28.dp).clip(StudioPixel).background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(u.initial, color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    modifier = Modifier.size(9.dp).clip(StudioPixel).background(if (repo.isRealtimeConnected) Color(0xFF22C55E) else Color(0xFFF59E0B))
+                )
+            }
+        } else {
+            Icon(Icons.Outlined.AccountCircle, contentDescription = "登录中心")
+        }
+    }
+}
