@@ -20,27 +20,87 @@ struct AgentChatNativeView: View {
     @State private var attachedFileNote: WikiNote? = nil
     @FocusState private var isComposerFocused: Bool
 
-    private var agentOpen: Bool { !embedded || engine.studioPanel == .chat }
+    private var isExpandedChat: Bool { !embedded || engine.studioPanel == .chat }
 
-    private var studioConversationEntry: some View {
-        Button {
-            isComposerFocused = false
-            engine.openStudioPanel(.chat)
-        } label: {
-            HStack(spacing: 9) {
-                StudioGlyph(kind: "ai", size: 24)
-                Text(agent.pendingApproval != nil ? "小墨有待确认事项" :
-                     (!inputText.isEmpty || attachedImageData != nil || attachedFileNote != nil ? "继续未发送草稿" : "和小墨对话"))
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold))
+    private struct ToolJumpTarget: Identifiable, Hashable {
+        let id: String
+        let label: String
+        let glyph: String
+        let tab: NativeTab?
+        let section: String?
+        let openFamilyReminders: Bool
+    }
+
+    private func toolJumpTargets(for traces: [AgentToolTrace]) -> [ToolJumpTarget] {
+        var seen = Set<String>()
+        var out: [ToolJumpTarget] = []
+        for tr in traces where tr.succeeded {
+            let low = tr.name.lowercased()
+            let item: ToolJumpTarget?
+            if low == "reminder_send_family" || low == "reminder_family_status" {
+                item = ToolJumpTarget(id: "fam_rem", label: "查看家庭提醒", glyph: "today", tab: nil, section: nil, openFamilyReminders: true)
+            } else if low.hasPrefix("ledger_") || low.contains("budget") {
+                item = ToolJumpTarget(id: "ledger", label: "去记账查看", glyph: "ledger", tab: .ledger, section: "list", openFamilyReminders: false)
+            } else if low.hasPrefix("kitchen_") || low.contains("dish") || low.contains("recipe") {
+                let sec = low.contains("order") ? "orders" : "menu"
+                item = ToolJumpTarget(id: "kitchen_\(sec)", label: sec == "orders" ? "看今日餐单" : "去小厨房查看", glyph: "kitchen", tab: .kitchen, section: sec, openFamilyReminders: false)
+            } else if low.hasPrefix("wiki_") {
+                item = ToolJumpTarget(id: "wiki", label: "去知识库查看", glyph: "wiki", tab: .wiki, section: nil, openFamilyReminders: false)
+            } else if low.hasPrefix("reminder_") || low.hasPrefix("calendar_") || low.hasPrefix("todo_") {
+                item = ToolJumpTarget(id: "today", label: "去今天日程", glyph: "today", tab: .today, section: "reminders", openFamilyReminders: false)
+            } else {
+                item = nil
             }
-            .frame(maxWidth: .infinity, minHeight: 54)
-            .padding(.horizontal, 14)
-            .background(Color.studioInset)
+            if let item, seen.insert(item.id).inserted {
+                out.append(item)
+            }
         }
-        .buttonStyle(.plain)
-        .overlay(alignment: .top) { Rectangle().fill(Color.studioEdge).frame(height: 2).allowsHitTesting(false) }
+        return out
+    }
+
+    @ViewBuilder
+    private var studioContextRibbon: some View {
+        if let ctx = engine.studioChatContext {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(ctx.badgeTitle)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.studioAccent)
+                    Spacer()
+                    Button {
+                        engine.studioChatContext = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("清除房间上下文")
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(ctx.quickPrompts, id: \.self) { q in
+                            Button {
+                                inputText = q
+                                sendComposedMessage()
+                            } label: {
+                                Text(q)
+                                    .font(.caption2.weight(.semibold))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(Color.studioPanel, in: StudioPixelShape())
+                                    .overlay(StudioPixelShape().strokeBorder(Color.studioEdge, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.studioInset)
+            .overlay(alignment: .top) { Rectangle().fill(Color.studioEdge).frame(height: 1.5).allowsHitTesting(false) }
+        }
     }
 
     private let starterPrompts = [
@@ -57,7 +117,7 @@ struct AgentChatNativeView: View {
                 if embedded { embeddedHeader }
                 chatScrollArea
 
-                if agentOpen, let approval = agent.pendingApproval {
+                if let approval = agent.pendingApproval {
                     approvalCard(approval)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -79,7 +139,8 @@ struct AgentChatNativeView: View {
                     .background(Color.studioPanel)
                 }
 
-                if agentOpen { composerBar } else { studioConversationEntry }
+                studioContextRibbon
+                composerBar
             }
             .background(StudioBrickPaper())
             .navigationBarTitleDisplayMode(.inline)
@@ -149,7 +210,7 @@ struct AgentChatNativeView: View {
             }
             .toolbar(embedded ? .hidden : .visible, for: .navigationBar)
             .onChange(of: engine.studioPanel) { _, panel in
-                if embedded && panel != .chat { isComposerFocused = false }
+                if embedded && panel != nil && panel != .chat { isComposerFocused = false }
             }
             .sheet(isPresented: $showConversationsSheet) {
                 conversationsDrawerSheet
@@ -158,45 +219,43 @@ struct AgentChatNativeView: View {
     }
 
     private var embeddedHeader: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button {
                 isComposerFocused = false
                 if engine.studioPanel == .chat { engine.closeStudioPanel() }
                 else { engine.openStudioPanel(.chat) }
             } label: {
-                Image(systemName: agentOpen ? "chevron.left" : "bubble.left.and.bubble.right")
-                    .frame(width: 44, height: 44)
+                Image(systemName: isExpandedChat ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 38, height: 38)
             }
-            .accessibilityLabel(engine.studioPanel == .chat ? "显示工作室" : "扩大对话区域")
+            .accessibilityLabel(isExpandedChat ? "显示工作室" : "全屏展开对话")
             Button {
                 isComposerFocused = false
-                if agentOpen { showConversationsSheet = true }
-                else { engine.openStudioPanel(.chat) }
+                showConversationsSheet = true
             } label: {
-                HStack(spacing: 8) {
-                    StudioGlyph(kind: "ai", size: 24)
-                    VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 7) {
+                    StudioGlyph(kind: "ai", size: 22)
+                    VStack(alignment: .leading, spacing: 1) {
                         Text("小墨").font(.subheadline.weight(.bold))
-                        Text(agent.isRunning ? "正在处理任务" : (agentOpen && !agent.messages.isEmpty ? agent.activeConversationTitle : "私人智能体 · 随时交谈"))
+                        Text(agent.isRunning ? "正在处理任务" : (!agent.messages.isEmpty ? agent.activeConversationTitle : "同屏直聊 · 随时吩咐"))
                             .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    if agentOpen { Image(systemName: "chevron.down").font(.caption) }
+                    Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.secondary)
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: 38)
             }
             .accessibilityLabel("切换对话")
             Spacer(minLength: 4)
-            if agentOpen {
-                Button {
-                    isComposerFocused = false
-                    expandedReasoningIds.removeAll()
-                    _ = agent.createNewConversation()
-                } label: { Image(systemName: "square.and.pencil").frame(width: 44, height: 44) }
-                .accessibilityLabel("新建对话")
-            }
+            Button {
+                isComposerFocused = false
+                expandedReasoningIds.removeAll()
+                _ = agent.createNewConversation()
+            } label: { Image(systemName: "square.and.pencil").font(.subheadline).frame(width: 38, height: 38) }
+            .accessibilityLabel("新建对话")
             if showEmbeddedSettings {
                 Button { isComposerFocused = false; engine.openGlobalSettings() } label: {
-                    Image(systemName: "gearshape").frame(width: 44, height: 44)
+                    Image(systemName: "gearshape").font(.subheadline).frame(width: 38, height: 38)
                 }
                 .accessibilityLabel("全局设置")
             }
@@ -335,7 +394,7 @@ struct AgentChatNativeView: View {
                                 ScrollView(.horizontal, showsIndicators: false) {
                                     HStack {
                                         ForEach(["查今日安排", "查本月账单", "今晚吃啥", "查知识库"], id: \.self) { prompt in
-                                            Button(prompt) { inputText = prompt; if !agentOpen { engine.openStudioPanel(.chat) } else { isComposerFocused = true } }.buttonStyle(StudioOutlineButtonStyle()).frame(minHeight: 44)
+                                            Button(prompt) { inputText = prompt; isComposerFocused = true }.buttonStyle(StudioOutlineButtonStyle()).frame(minHeight: 44)
                                         }
                                     }
                                 }
@@ -623,6 +682,37 @@ struct AgentChatNativeView: View {
                         in: StudioPixelShape()
                     )
                     .overlay(StudioPixelShape().strokeBorder(Color.studioEdge, lineWidth: 1.5).allowsHitTesting(false))
+                }
+                // 4. Direct-Jump Linkage Pills from Executed Room Tools
+                if !isUser && !msg.toolTraces.isEmpty {
+                    let jumps = toolJumpTargets(for: msg.toolTraces)
+                    if !jumps.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(jumps) { jmp in
+                                    Button {
+                                        isComposerFocused = false
+                                        if jmp.openFamilyReminders {
+                                            engine.hub.showFamilyReminderCenter = true
+                                        } else if let tab = jmp.tab {
+                                            engine.openStudioPanel(tab, section: jmp.section)
+                                        }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            StudioGlyph(kind: jmp.glyph, size: 14)
+                                            Text("\(jmp.label) →")
+                                                .font(.caption2.weight(.bold))
+                                        }
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 5)
+                                        .background(Color.studioInset, in: StudioPixelShape())
+                                        .overlay(StudioPixelShape().strokeBorder(Color.studioAccent, lineWidth: 1.2))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
                 }
             }
             if !isUser { Spacer(minLength: 20) }
@@ -1008,6 +1098,10 @@ struct AgentChatNativeView: View {
                 ? "（该文件为扫描版/二进制格式，请直接调用 wiki_read(id: \"\(f.id)\", ocr: true) 或 wiki_outline(id: \"\(f.id)\") 读取内容）"
                 : "已提取正文摘录（如需完整分页或 OCR 请调用 wiki_read(id: \"\(f.id)\")）：\n```\n\(snippet)\n```"
             text = "\(baseQ)\n\n【用户附加文件：\(f.title)｜格式：\(f.formatBadge)｜知识库ID：\(f.id)】\n\(bodyNote)"
+        }
+        if let ctx = engine.studioChatContext {
+            engine.studioChatContext = nil
+            text = "[\(ctx.contextPrompt)]\n\(text)"
         }
         agent.send(userText: text, imageData: imgData)
     }

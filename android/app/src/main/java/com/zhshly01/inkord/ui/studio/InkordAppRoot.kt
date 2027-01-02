@@ -40,6 +40,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.TextStyle
@@ -102,18 +106,28 @@ fun InkordAppRoot(repo: InkordRepository) {
         }
         Scaffold(snackbarHost = { SnackbarHost(snackbarHost) }) { innerPadding ->
             Box(Modifier.fillMaxSize()) {
-                // Keep a single chat instance and scene mounted. Only an explicit route opens the agent.
+                // Keep a single chat instance and live Pixel Studio mounted on the same screen.
                 val showWorkspace = repo.studioPanel == null || repo.studioPanel == InkTab.AI
+                val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                 BoxWithConstraints(Modifier.fillMaxSize().zIndex(0f).padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
-                    .then(if (repo.studioPanel == InkTab.AI) Modifier.imePadding() else Modifier)
+                    .then(if (showWorkspace) Modifier.imePadding() else Modifier)
                     .then(if (showWorkspace) Modifier else Modifier.alpha(0f).clearAndSetSemantics {})) {
-                    // IME insets never decide navigation or collapse the home scene.
                     val agentOpen = repo.studioPanel == InkTab.AI
-                    val stageHeight = if (agentOpen) 0.dp else minOf(maxHeight * 0.49f, 440.dp)
+                    val compactStage = !agentOpen && imeVisible
+                    val targetStageHeight = when {
+                        agentOpen -> 0.dp
+                        compactStage -> minOf(maxHeight * 0.30f, 152.dp)
+                        else -> minOf(maxHeight * 0.44f, 340.dp)
+                    }
+                    val stageHeight by animateDpAsState(targetValue = targetStageHeight, animationSpec = tween(180), label = "stageHeight")
                     Column(Modifier.fillMaxSize().studioBrickPaper(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.outline)) {
                         Box(Modifier.fillMaxWidth().height(stageHeight)) {
-                            PixelStudioScreen(repo = repo, visible = repo.studioPanel == null && stageHeight > 0.dp)
+                            PixelStudioScreen(
+                                repo = repo,
+                                visible = repo.studioPanel == null && stageHeight > 0.dp,
+                                compact = compactStage
+                            )
                         }
                         if (stageHeight > 0.dp) HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.outline)
                         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -126,10 +140,13 @@ fun InkordAppRoot(repo: InkordRepository) {
                     if (panel != InkTab.AI && repo.studioVisitedPanels.contains(panel)) {
                         key(panel) {
                             val active = repo.studioPanel == panel
+                            val roomAlpha by animateFloatAsState(targetValue = if (active) 1f else 0f, animationSpec = tween(180), label = "roomAlpha")
+                            val roomOffset by animateDpAsState(targetValue = if (active) 0.dp else 20.dp, animationSpec = tween(180), label = "roomOffset")
                             Box(
                                 Modifier.fillMaxSize()
                                     .zIndex(if (active) 1f else -1f)
-                                    .alpha(if (active) 1f else 0f)
+                                    .offset(y = roomOffset)
+                                    .alpha(roomAlpha)
                                     .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
                                     .padding(innerPadding)
                                     .background(MaterialTheme.colorScheme.background)
@@ -215,28 +232,71 @@ fun InkordAppRoot(repo: InkordRepository) {
 @Composable
 private fun StudioRoomPanel(repo: InkordRepository, panel: InkTab) {
     val focus = LocalFocusManager.current
-    val (room, icon) = when (panel) {
-        InkTab.TODAY -> "日历墙" to Icons.Outlined.CalendarToday
-        InkTab.LEDGER -> "财务桌" to Icons.Outlined.AccountBalanceWallet
-        InkTab.AI -> "小墨工位" to Icons.Outlined.AutoAwesome
-        InkTab.WIKI -> "书架" to Icons.Outlined.MenuBook
-        InkTab.KITCHEN -> "小厨房" to Icons.Outlined.Restaurant
-    }
+    val switcherTabs = listOf(
+        Triple(InkTab.TODAY, "today", "今天"),
+        Triple(InkTab.LEDGER, "ledger", "记账"),
+        Triple(InkTab.WIKI, "wiki", "知识库"),
+        Triple(InkTab.KITCHEN, "kitchen", "小厨房")
+    )
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxWidth().heightIn(min = 46.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            TextButton(onClick = { focus.clearFocus(); repo.closeStudioPanel() }, modifier = Modifier.heightIn(min = 44.dp)) {
-                Icon(Icons.Outlined.ChevronLeft, contentDescription = "返回工作室")
-                Text("工作室", fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier
+                    .clip(StudioPixel)
+                    .clickable { focus.clearFocus(); repo.closeStudioPanel() }
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(Icons.Outlined.ChevronLeft, contentDescription = "返回工作室", modifier = Modifier.size(18.dp))
+                Text("工作室", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (repo.aiRunning) {
+                    Box(Modifier.size(6.dp).clip(StudioPixel).background(MaterialTheme.colorScheme.primary))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                switcherTabs.forEach { (tab, glyph, label) ->
+                    val selected = tab == panel
+                    Surface(
+                        shape = StudioPixel,
+                        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
+                        border = androidx.compose.foundation.BorderStroke(1.2.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.clickable {
+                            if (!selected) {
+                                focus.clearFocus()
+                                repo.openStudioPanel(tab)
+                            }
+                        }
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = if (selected) 7.dp else 6.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            StudioGlyph(glyph, Modifier.size(16.dp))
+                            if (selected) Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
+                }
             }
             Spacer(Modifier.weight(1f))
-            Surface(shape = StudioPixel, color = MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)) {
-                Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StudioGlyph(when(panel) { InkTab.TODAY -> "today"; InkTab.LEDGER -> "ledger"; InkTab.WIKI -> "wiki"; InkTab.KITCHEN -> "kitchen"; else -> "ai" }, Modifier.size(22.dp))
-                    Text(room, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Surface(
+                shape = StudioPixel,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { focus.clearFocus(); repo.askXiaomoFromRoom(panel) }
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    StudioGlyph("ai", Modifier.size(15.dp))
+                    Text("问小墨", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
                 }
             }
         }

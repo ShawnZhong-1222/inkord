@@ -75,6 +75,7 @@ struct PixelStudioNativeView: View {
     @ObservedObject var hub: InkordHubManager
     @ObservedObject var agent: InkordAgentController
     var sceneVisible: Bool = true
+    var compactMode: Bool = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
 
@@ -85,8 +86,19 @@ struct PixelStudioNativeView: View {
         let monthExp = engine.snapshot.entries
             .filter { $0.kind == "expense" && $0.day.hasPrefix(engine.selectedMonth + "-") }
             .reduce(0) { $0 + $1.amount_cents }
+        let totalBudget: Int = {
+            let sum = engine.snapshot.resolvedBooks.reduce(0) { $0 + $1.budget_cents }
+            return sum > 0 ? sum : engine.snapshot.budgetCents
+        }()
+        let budgetRatio: Double = totalBudget > 0 ? min(2.0, Double(monthExp) / Double(totalBudget)) : 0
         let todayOpen = engine.snapshot.reminders
             .filter { $0.done == 0 && $0.isTodayOrOverdue(today: today) }
+            .count
+        let overdueCount = engine.snapshot.reminders
+            .filter { $0.done == 0 && !$0.due_date.isEmpty && $0.due_date < today }
+            .count
+        let unreadFam = hub.visibleDirectFamilyReminders
+            .filter { !$0.done && $0.recipientId == hub.currentUser?.id }
             .count
         let todayMark = engine.snapshot.resolvedCalendarMarks.first(where: { $0.date == today })
         let todayBadge = todayMark.map { "\($0.effectiveBadge)·\($0.title)" } ?? ""
@@ -100,12 +112,18 @@ struct PixelStudioNativeView: View {
             "selfUserId": hub.currentUser?.id ?? "",
             "online": hub.isRealtimeConnected,
             "isDark": colorScheme == .dark,
+            "compactMode": compactMode,
             "themeStyle": engine.themeStyle.rawValue,
             "todayTodoCount": todayOpen,
+            "overdueCount": overdueCount,
+            "unreadFamilyReminders": unreadFam,
             "todayBadge": todayBadge,
             "monthExpense": "¥\(InkordFmt.yuan(monthExp))",
+            "budgetRatio": budgetRatio,
             "wikiCount": engine.wikiStore.notes.count,
+            "latestWikiTitle": String((engine.wikiStore.notes.first?.title ?? "").prefix(16)),
             "kitchenDishesCount": engine.kitchenStore.dishes.count,
+            "todayOrderCount": engine.kitchenStore.todayOrders.count,
             "todayMealsText": meals.prefix(3).joined(separator: "、"),
             "aiBusy": agent.isRunning,
             "aiModelLabel": agent.isRunning ? "思考中…" : (agent.settings.model.isEmpty ? "小墨就绪" : String(agent.settings.model.prefix(12))),
@@ -137,7 +155,14 @@ struct PixelStudioNativeView: View {
         }
         .onChange(of: engine.studioPanel) { _, panel in
             bridge.setPaused(!sceneVisible || panel != nil || scenePhase != .active)
-            if panel == nil { bridge.pushState(currentStatePayload) }
+            if panel == nil {
+                bridge.pushState(currentStatePayload)
+                if let echo = engine.consumePendingStudioEcho() {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                        bridge.pushEvent(["type": "user_action_echo", "zone": echo.zone, "label": echo.label])
+                    }
+                }
+            }
         }
         .onChange(of: sceneVisible) { _, visible in
             bridge.setPaused(!visible || engine.studioPanel != nil || scenePhase != .active)
@@ -188,6 +213,13 @@ struct PixelStudioNativeView: View {
                 )
             }
         // The native composer is the only send path.
+        case "open_family_reminders":
+            let targetUid = (payload["targetUserId"] as? String) ?? ""
+            let targetName = (payload["targetName"] as? String) ?? ""
+            if !targetUid.isEmpty || !targetName.isEmpty {
+                hub.familyReminderDraft = HubDirectReminderDraft(recipient: !targetUid.isEmpty ? targetUid : targetName)
+            }
+            hub.showFamilyReminderCenter = true
         case "poke_family":
             let targetUid = (payload["targetUserId"] as? String) ?? ""
             let emoji = (payload["emoji"] as? String) ?? "👋 拍了拍你"

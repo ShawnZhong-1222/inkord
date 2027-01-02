@@ -84,6 +84,7 @@ struct InkordMainView: View {
     @ObservedObject var engine: InkordEngine
     @ObservedObject var hub: InkordHubManager
     @StateObject private var agent: InkordAgentController
+    @State private var isKeyboardVisible = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(engine: InkordEngine) {
@@ -96,10 +97,19 @@ struct InkordMainView: View {
         ZStack(alignment: .top) {
             GeometryReader { geometry in
                 let expanded = engine.studioPanel == .chat
-                // Only explicit navigation opens the conversation; keyboard size is not a route.
-                let stageHeight: CGFloat = expanded ? 0 : min(geometry.size.height * 0.49, 440)
+                // Keep Pixel Studio visibly alive on the same screen even while typing in the inline chat composer.
+                let compactStage = !expanded && isKeyboardVisible
+                let stageHeight: CGFloat = expanded
+                    ? 0
+                    : (compactStage ? min(geometry.size.height * 0.32, 165) : min(geometry.size.height * 0.44, 345))
                 VStack(spacing: 0) {
-                    PixelStudioNativeView(engine: engine, hub: hub, agent: agent, sceneVisible: stageHeight > 0 && engine.studioPanel == nil)
+                    PixelStudioNativeView(
+                        engine: engine,
+                        hub: hub,
+                        agent: agent,
+                        sceneVisible: stageHeight > 0 && engine.studioPanel == nil,
+                        compactMode: compactStage
+                    )
                         .frame(height: stageHeight)
                         .clipped()
                         .accessibilityHidden(stageHeight == 0)
@@ -118,11 +128,13 @@ struct InkordMainView: View {
             // Keep visited rooms mounted so navigation paths, filters and drafts survive closing.
             ForEach(NativeTab.allCases, id: \.self) { panel in
                 if panel != .chat && engine.studioVisitedPanels.contains(panel) {
+                    let isActive = engine.studioPanel == panel
                     StudioRoomView(panel: panel, engine: engine, agent: agent)
-                        .opacity(engine.studioPanel == panel ? 1 : 0)
-                        .allowsHitTesting(engine.studioPanel == panel)
-                        .accessibilityHidden(engine.studioPanel != panel)
-                        .zIndex(engine.studioPanel == panel ? 1 : -1)
+                        .opacity(isActive ? 1 : 0)
+                        .offset(y: (!reduceMotion && !isActive) ? 24 : 0)
+                        .allowsHitTesting(isActive)
+                        .accessibilityHidden(!isActive)
+                        .zIndex(isActive ? 1 : -1)
                 }
             }
 
@@ -140,7 +152,14 @@ struct InkordMainView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: engine.toastMessage)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: engine.studioPanel)
+        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.88), value: engine.studioPanel)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: isKeyboardVisible)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            isKeyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardVisible = false
+        }
         .background(GlobalKeyboardDismissInstaller())
         .sheet(isPresented: $hub.showFamilyReminderCenter) {
             FamilyDirectRemindersView(hub: hub)
@@ -309,28 +328,83 @@ struct StudioRoomView: View {
         }
     }
 
+    private static let roomSwitcherTabs: [(NativeTab, String, String)] = [
+        (.today, "today", "今天"),
+        (.ledger, "ledger", "记账"),
+        (.wiki, "wiki", "知识库"),
+        (.kitchen, "kitchen", "小厨房")
+    ]
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: 6) {
                 Button {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                     engine.closeStudioPanel()
                 } label: {
-                    Label("工作室", systemImage: "chevron.left")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minHeight: 44)
-                        .padding(.horizontal, 4)
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.caption.weight(.bold))
+                        Text("工作室")
+                            .font(.caption.weight(.bold))
+                        if agent.isRunning {
+                            Circle()
+                                .fill(Color.studioAccent)
+                                .frame(width: 6, height: 6)
+                        }
+                    }
+                    .frame(minHeight: 40)
+                    .padding(.horizontal, 6)
                 }
                 .accessibilityLabel("返回工作室")
-                Spacer()
-                HStack(spacing: 7) { StudioGlyph(kind: panel == .today ? "today" : panel == .ledger ? "ledger" : panel == .wiki ? "wiki" : "kitchen", size: 24); Text(room.0) }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .studioTile(Color.studioInset)
+
+                HStack(spacing: 4) {
+                    ForEach(Self.roomSwitcherTabs, id: \.0) { item in
+                        let selected = item.0 == panel
+                        Button {
+                            guard !selected else { return }
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                            engine.openStudioPanel(item.0)
+                        } label: {
+                            HStack(spacing: 3) {
+                                StudioGlyph(kind: item.1, size: 16)
+                                if selected {
+                                    Text(item.2)
+                                        .font(.caption2.weight(.bold))
+                                        .lineLimit(1)
+                                }
+                            }
+                            .padding(.horizontal, selected ? 8 : 6)
+                            .padding(.vertical, 6)
+                            .background(selected ? Color.studioAccent.opacity(0.18) : Color.studioInset, in: StudioPixelShape())
+                            .overlay(StudioPixelShape().strokeBorder(selected ? Color.studioAccent : Color.studioEdge.opacity(0.7), lineWidth: 1.2))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(item.2)
+                    }
+                }
+
+                Spacer(minLength: 2)
+
+                Button {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    engine.askXiaomoFromRoom(panel)
+                } label: {
+                    HStack(spacing: 4) {
+                        StudioGlyph(kind: "ai", size: 16)
+                        Text("问小墨")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(Color.studioAccent, in: StudioPixelShape())
+                    .foregroundStyle(Color.studioFloor)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("携带当前房间上下文询问小墨")
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 3)
             .background(StudioBrickPaper())
             Rectangle().fill(Color.studioEdge).frame(height: 3)
             roomContent
@@ -357,7 +431,10 @@ struct StudioRoomView: View {
                 onOpenAccount: { engine.openAccountCenter() },
                 onOpenSettings: { engine.openGlobalSettings() },
                 pendingNewNote: $engine.pendingOpenNewWikiNote,
-                onNotesChanged: { engine.refreshLocalWidgetSummary() }
+                onNotesChanged: {
+                    engine.refreshLocalWidgetSummary()
+                    engine.recordStudioEcho(zone: "wiki", label: "📝 知识库已更新")
+                }
             )
         case .kitchen:
             KitchenNativeView(engine: engine, kitchen: engine.kitchenStore, hub: engine.hub)

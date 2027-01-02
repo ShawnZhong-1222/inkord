@@ -42,6 +42,9 @@ class InkordRepository(val appContext: Context) {
     val studioVisitedPanels = mutableStateListOf<InkTab>()
     var studioRequest by mutableStateOf<StudioRoomRequest?>(null)
         private set
+    var studioChatContext by mutableStateOf<StudioChatContext?>(null)
+    var pendingStudioEcho by mutableStateOf<StudioActionEcho?>(null)
+        private set
     private var studioRequestSequence = 0L
     var todaySubTab by mutableStateOf(0) // 0=概览, 1=提醒事项, 2=日历
     var showAccountCenter by mutableStateOf(false)
@@ -90,6 +93,69 @@ class InkordRepository(val appContext: Context) {
     }
 
     fun closeStudioPanel() {
+        studioPanel = null
+        studioRequest = null
+    }
+
+    fun recordStudioEcho(zone: String, label: String) {
+        val echo = StudioActionEcho(zone = zone, label = label)
+        if (studioPanel == null) {
+            AndroidPixelStudioBus.emit(JSONObject().put("type", "user_action_echo").put("zone", zone).put("label", label))
+        } else {
+            pendingStudioEcho = echo
+        }
+    }
+
+    fun consumePendingStudioEcho(): StudioActionEcho? {
+        val echo = pendingStudioEcho ?: return null
+        pendingStudioEcho = null
+        return echo
+    }
+
+    fun askXiaomoFromRoom(panel: InkTab) {
+        val today = InkFmt.todayString()
+        when (panel) {
+            InkTab.LEDGER -> {
+                val monthExp = entries.filter { it.kind == "expense" && it.day.startsWith("$selectedMonth-") }.sumOf { it.amountCents }
+                studioChatContext = StudioChatContext(
+                    room = InkTab.LEDGER,
+                    badgeTitle = "来自记账 · $selectedMonth",
+                    contextPrompt = "用户当前正在查看记账（月份 $selectedMonth，本月支出 ¥${InkFmt.yuan(monthExp)}）。",
+                    quickPrompts = listOf("分析本月支出结构", "帮我记一笔开销", "检查本月预算剩余")
+                )
+            }
+            InkTab.KITCHEN -> {
+                val todayMeals = kitchenOrders.filter { it.day == today }.flatMap { it.items.map { i -> i.name } }.take(4).joinToString("、")
+                val mealNote = if (todayMeals.isBlank()) "今日尚未点单" else "今日已点：$todayMeals"
+                studioChatContext = StudioChatContext(
+                    room = InkTab.KITCHEN,
+                    badgeTitle = "来自小厨房 · ${kitchenDishes.size}道菜",
+                    contextPrompt = "用户当前正在浏览小厨房（共 ${kitchenDishes.size} 道菜，$mealNote）。",
+                    quickPrompts = listOf("推荐今晚吃什么", "按今日菜品生成买菜清单", "帮我新增一道家常菜谱")
+                )
+            }
+            InkTab.WIKI -> {
+                val latestTitle = wikiDocs.firstOrNull()?.title.orEmpty()
+                val noteDesc = if (latestTitle.isBlank()) "共 ${wikiDocs.size} 份文档" else "共 ${wikiDocs.size} 份文档，最近：$latestTitle"
+                studioChatContext = StudioChatContext(
+                    room = InkTab.WIKI,
+                    badgeTitle = "来自知识库 · ${wikiDocs.size}篇",
+                    contextPrompt = "用户当前正在查看本地知识库（$noteDesc）。",
+                    quickPrompts = listOf("总结我最近的一篇笔记", "在知识库里帮我查资料", "帮我新建一篇整理笔记")
+                )
+            }
+            InkTab.TODAY -> {
+                val todayOpen = reminders.count { !it.done && it.dueDate.isNotBlank() && it.dueDate <= today }
+                val unreadFam = visibleDirectFamilyReminders.count { !it.done && it.recipientId == hubUser?.id }
+                studioChatContext = StudioChatContext(
+                    room = InkTab.TODAY,
+                    badgeTitle = "来自今天 · ${todayOpen}提醒",
+                    contextPrompt = "用户当前正在查看今天日程（今日未完提醒 $todayOpen 项，未完成家庭提醒 $unreadFam 条）。",
+                    quickPrompts = listOf("梳理今天待办优先级", "帮我新增一条提醒", "给家人发一条提醒")
+                )
+            }
+            InkTab.AI -> Unit
+        }
         studioPanel = null
         studioRequest = null
     }
@@ -354,6 +420,7 @@ class InkordRepository(val appContext: Context) {
         )
         wikiDocs.add(0, doc)
         persist()
+        recordStudioEcho("wiki", "📝 保存：${cleanTitle.take(8)}")
         return doc
     }
 
@@ -728,6 +795,7 @@ class InkordRepository(val appContext: Context) {
         applyBalanceDelta(kind, cents, accountId, toAccountId, +1)
         selectedMonth = day.take(7)
         persist()
+        recordStudioEcho("ledger", "✓ 记账 ¥${InkFmt.yuan(cents)}")
         return entry
     }
 
@@ -812,6 +880,7 @@ class InkordRepository(val appContext: Context) {
         val effDue = dueDate.trim().ifBlank { if (rep > 0 || cleanTime.isNotEmpty()) InkFmt.todayString() else "" }
         reminders.add(0, ReminderItem(title = clean, listName = listName.ifBlank { "提醒事项" }, dueDate = effDue, repeatEveryDays = rep, dueTime = cleanTime))
         persist()
+        recordStudioEcho("reminders", "✓ 新提醒：${clean.take(8)}")
     }
 
     fun updateReminder(id: String, title: String, listName: String, dueDate: String, repeatEveryDays: Int, dueTime: String = "") {
@@ -916,9 +985,11 @@ class InkordRepository(val appContext: Context) {
                 reminders[i] = cur.copy(dueDate = nextDue, done = false, updatedAt = System.currentTimeMillis())
                 persist()
                 showToast("已完成本次，下次循环：$nextDue（${cur.repeatLabel}）")
+                recordStudioEcho("reminders", "✓ 完成循环提醒")
             } else {
                 reminders[i] = cur.copy(done = !cur.done, updatedAt = System.currentTimeMillis())
                 persist()
+                recordStudioEcho("reminders", if (!cur.done) "✓ 完成：${cur.title.take(8)}" else "↺ 重开提醒")
             }
         }
     }
@@ -938,6 +1009,7 @@ class InkordRepository(val appContext: Context) {
             WikiDoc(title = cleanTitle, folder = cleanFolder, tags = tags, format = format, content = content, updatedAt = now).also { wikiDocs.add(0, it) }
         }
         persist()
+        recordStudioEcho("wiki", "📝 保存：${cleanTitle.take(8)}")
         return doc
     }
 
@@ -1044,6 +1116,7 @@ class InkordRepository(val appContext: Context) {
         val ord = KitchenOrder(day = day, meal = meal, items = items, note = note.trim(), orderedBy = author)
         kitchenOrders.add(0, ord)
         persist()
+        recordStudioEcho("kitchen", "🍲 已点：${items.first().name.take(8)}")
         return ord
     }
 

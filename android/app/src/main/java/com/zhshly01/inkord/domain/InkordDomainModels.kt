@@ -75,6 +75,19 @@ enum class InkTab(val label: String) {
 
 data class StudioRoomRequest(val panel: InkTab, val section: String, val sequence: Long)
 
+data class StudioChatContext(
+    val room: InkTab,
+    val badgeTitle: String,
+    val contextPrompt: String,
+    val quickPrompts: List<String>
+)
+
+data class StudioActionEcho(
+    val zone: String,
+    val label: String,
+    val ts: Long = System.currentTimeMillis()
+)
+
 enum class ThinkingLevel(
     val wireKey: String,
     val label: String,

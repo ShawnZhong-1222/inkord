@@ -707,6 +707,10 @@ final class InkordHubManager: ObservableObject {
                             curEvent = ""
                         } else if line.hasPrefix("data:") && curEvent == "family_reminder" {
                             await self.loadDirectFamilyReminders()
+                            PixelStudioEventBus.emit([
+                                "type": "family_reminder",
+                                "label": "💌 收到新家庭提醒"
+                            ])
                             engine.showToast("家庭互发提醒已更新")
                             curEvent = ""
                         } else if line.hasPrefix("data:") && (curEvent == "workbench_presence" || curEvent == "workbench_event" || curEvent == "family_poke") {

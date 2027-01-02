@@ -193,6 +193,20 @@ struct InkordFullBackup: Codable {
     let kitchen: LocalKitchenPayload?
 }
 
+struct StudioChatContext: Identifiable, Equatable {
+    let id = UUID()
+    let room: NativeTab
+    let badgeTitle: String
+    let contextPrompt: String
+    let quickPrompts: [String]
+}
+
+struct StudioActionEcho: Identifiable, Equatable {
+    let id = UUID()
+    let zone: String
+    let label: String
+}
+
 @MainActor
 final class InkordEngine: ObservableObject {
     /// Legacy v3 cloud status kept for compatibility; v5 Hub lives in `hub`.
@@ -201,6 +215,8 @@ final class InkordEngine: ObservableObject {
     @Published var currentUser: String = ""
     @Published private(set) var studioPanel: NativeTab?
     @Published private(set) var studioVisitedPanels: Set<NativeTab> = []
+    @Published var studioChatContext: StudioChatContext? = nil
+    @Published var pendingStudioEcho: StudioActionEcho? = nil
     @Published var pendingKitchenSection: String?
     @Published var todaySubSection: TodaySubSection = .overview
     @Published var personalTab: PersonalSubTab = .ledger
@@ -256,6 +272,67 @@ final class InkordEngine: ObservableObject {
     }
 
     func closeStudioPanel() {
+        studioPanel = nil
+    }
+
+    func recordStudioEcho(zone: String, label: String) {
+        let echo = StudioActionEcho(zone: zone, label: label)
+        if studioPanel == nil {
+            PixelStudioEventBus.emit(["type": "user_action_echo", "zone": zone, "label": label])
+        } else {
+            pendingStudioEcho = echo
+        }
+    }
+
+    func consumePendingStudioEcho() -> StudioActionEcho? {
+        guard let echo = pendingStudioEcho else { return nil }
+        pendingStudioEcho = nil
+        return echo
+    }
+
+    func askXiaomoFromRoom(_ panel: NativeTab) {
+        let today = InkordFmt.todayString()
+        switch panel {
+        case .ledger:
+            let monthExp = snapshot.entries
+                .filter { $0.kind == "expense" && $0.day.hasPrefix(selectedMonth + "-") }
+                .reduce(0) { $0 + $1.amount_cents }
+            studioChatContext = StudioChatContext(
+                room: .ledger,
+                badgeTitle: "来自记账 · \(selectedMonth)",
+                contextPrompt: "用户当前正在查看记账（月份 \(selectedMonth)，本月支出 ¥\(InkordFmt.yuan(monthExp))）。",
+                quickPrompts: ["分析本月支出结构", "帮我记一笔开销", "检查本月预算剩余"]
+            )
+        case .kitchen:
+            let meals = kitchenStore.todayOrders.flatMap { $0.items.map(\.name) }.prefix(4).joined(separator: "、")
+            let mealNote = meals.isEmpty ? "今日尚未点单" : "今日已点：\(meals)"
+            studioChatContext = StudioChatContext(
+                room: .kitchen,
+                badgeTitle: "来自小厨房 · \(kitchenStore.dishes.count)道菜",
+                contextPrompt: "用户当前正在浏览小厨房（共 \(kitchenStore.dishes.count) 道菜，\(mealNote)）。",
+                quickPrompts: ["推荐今晚吃什么", "按今日菜品生成买菜清单", "帮我新增一道家常菜谱"]
+            )
+        case .wiki:
+            let latestTitle = wikiStore.notes.first?.title ?? ""
+            let noteDesc = latestTitle.isEmpty ? "共 \(wikiStore.notes.count) 份文档" : "共 \(wikiStore.notes.count) 份文档，最近：\(latestTitle)"
+            studioChatContext = StudioChatContext(
+                room: .wiki,
+                badgeTitle: "来自知识库 · \(wikiStore.notes.count)篇",
+                contextPrompt: "用户当前正在查看本地知识库（\(noteDesc)）。",
+                quickPrompts: ["总结我最近的一篇笔记", "在知识库里帮我查资料", "帮我新建一篇整理笔记"]
+            )
+        case .today:
+            let todayOpen = snapshot.reminders.filter { $0.done == 0 && $0.isTodayOrOverdue(today: today) }.count
+            let unreadFam = hub.visibleDirectFamilyReminders.filter { !$0.done && $0.recipientId == hub.currentUser?.id }.count
+            studioChatContext = StudioChatContext(
+                room: .today,
+                badgeTitle: "来自今天 · \(todayOpen)提醒",
+                contextPrompt: "用户当前正在查看今天日程（今日未完提醒 \(todayOpen) 项，未完成家庭提醒 \(unreadFam) 条）。",
+                quickPrompts: ["梳理今天待办优先级", "帮我新增一条提醒", "给家人发一条提醒"]
+            )
+        case .chat:
+            break
+        }
         studioPanel = nil
     }
 
@@ -1138,6 +1215,7 @@ final class InkordEngine: ObservableObject {
             Task { await hub.syncAllSharedBooks(engine: self, silent: true) }
         }
         showToast(editingId == nil ? "已入账 ¥\(InkordFmt.yuan(cents))" : "已更新账单")
+        recordStudioEcho(zone: "ledger", label: editingId == nil ? "✓ 记账 ¥\(InkordFmt.yuan(cents))" : "✓ 已更新账单")
     }
 
     @discardableResult
@@ -1480,6 +1558,7 @@ final class InkordEngine: ObservableObject {
                 persistLocal()
             }
             showToast("已完成本次，下次循环：\(nextDue)（\(rem.repeatLabel)）")
+            recordStudioEcho(zone: "reminders", label: "✓ 完成循环提醒")
             return
         }
         if let idx = snapshot.reminders.firstIndex(where: { $0.id == rem.id }) {
@@ -1501,6 +1580,7 @@ final class InkordEngine: ObservableObject {
             try? eventStore.save(ek, commit: true)
         }
         await sendPersonalOp(["action": "reminder_toggle", "id": rem.id])
+        recordStudioEcho(zone: "reminders", label: nextDone ? "✓ 完成：\(rem.title.prefix(8))" : "↺ 重开提醒")
     }
 
     func addReminder(title: String, listName: String, dueDate: String, dueTime: String = "", repeatEveryDays: Int = 0) async {
@@ -1523,6 +1603,7 @@ final class InkordEngine: ObservableObject {
         persistLocal()
         await sendPersonalOp(["action": "reminder_upsert", "id": id, "ios_id": "", "list_name": item.list_name, "title": cleanTitle, "due_date": effectiveDue])
         showToast(rep > 0 ? "已添加循环提醒（\(item.repeatLabel)）" : "已添加提醒事项")
+        recordStudioEcho(zone: "reminders", label: "✓ 新提醒：\(cleanTitle.prefix(8))")
     }
 
     func updateReminder(_ rem: PCReminder, title: String, listName: String, dueDate: String, dueTime: String = "", repeatEveryDays: Int) {

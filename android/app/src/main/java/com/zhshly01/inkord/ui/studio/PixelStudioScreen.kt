@@ -7,10 +7,12 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -135,8 +137,9 @@ private fun scenePath(start:StudioGridCell,goal:StudioGridCell):List<StudioGridC
 }
 private data class SceneGuest(val id:String,val name:String,val zone:String,val status:String)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
+fun PixelStudioScreen(repo: InkordRepository, visible: Boolean, compact: Boolean = false) {
     val scope=rememberCoroutineScope()
     var timeMode by remember { mutableStateOf("auto") }
     var clock by remember { mutableStateOf(ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))) }
@@ -145,10 +148,13 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
     var returning by remember { mutableStateOf(false) }
     var taskStatus by remember { mutableStateOf("小墨在电脑工位") }
     var toolLabel by remember { mutableStateOf("") }
+    var selfEchoLabel by remember { mutableStateOf("") }
+    var selfEchoEpoch by remember { mutableIntStateOf(0) }
     var eventVersion by remember { mutableIntStateOf(0) }
     var visitor by remember { mutableStateOf(false) }
     var visitorEpoch by remember { mutableIntStateOf(0) }
     var focusedGuest by remember { mutableStateOf<SceneGuest?>(null) }
+    var quickActionRoom by remember { mutableStateOf<String?>(null) }
     val guests=remember{mutableStateMapOf<String,SceneGuest>()}
     val ai=remember{Animatable(sceneZone("ai").stand.pos,Offset.VectorConverter)}
     val me=remember{Animatable(sceneZone("lounge").stand.pos,Offset.VectorConverter)}
@@ -160,7 +166,34 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
     val palette=MaterialTheme.colorScheme
     val actorName=repo.hubUser?.displayName?.ifBlank{"我"} ?: "我"
 
-    fun openRoom(key:String){
+    val todayStr = InkFmt.todayString()
+    val todayOpen = repo.reminders.count { !it.done && it.dueDate.isNotBlank() && it.dueDate <= todayStr }
+    val overdueCount = repo.reminders.count { !it.done && it.dueDate.isNotBlank() && it.dueDate < todayStr }
+    val unreadFamRem = repo.visibleDirectFamilyReminders.count { !it.done && it.recipientId == repo.hubUser?.id }
+    val monthExpCents = repo.entries.filter { it.kind == "expense" && it.day.startsWith("${repo.selectedMonth}-") }.sumOf { it.amountCents }
+    val budgetCents = repo.books.firstOrNull { it.id == repo.activeBookId }?.budgetCents ?: 0
+    val budgetRatio = if (budgetCents > 0) monthExpCents.toDouble() / budgetCents.toDouble() else 0.0
+    val todayOrderCount = repo.kitchenOrders.count { it.day == todayStr }
+    val wikiCount = repo.wikiDocs.size
+
+    fun badgeForRoom(key: String): Pair<String, Boolean> = when (key) {
+        "today", "reminders" -> when {
+            unreadFamRem > 0 -> "💌$unreadFamRem" to true
+            overdueCount > 0 -> "${overdueCount}逾期" to true
+            todayOpen > 0 -> "${todayOpen}待办" to false
+            else -> "清零" to false
+        }
+        "ledger" -> when {
+            budgetRatio > 0.0 -> "${(budgetRatio * 100).roundToInt()}%" to (budgetRatio >= 0.85)
+            monthExpCents > 0 -> "¥${(monthExpCents / 100)}" to false
+            else -> "本月记账" to false
+        }
+        "kitchen" -> if (todayOrderCount > 0) "${todayOrderCount}单" to false else "${repo.kitchenDishes.size}道菜" to false
+        "wiki" -> if (wikiCount > 0) "${wikiCount}篇" to false else "笔记" to false
+        else -> "" to false
+    }
+
+    fun openRoom(key:String, section:String? = null){
         val tab=when(key){
             "reminders","today","lounge" -> InkTab.TODAY
             "ledger" -> InkTab.LEDGER
@@ -169,15 +202,24 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
             "ai","mcp" -> InkTab.AI
             else -> return
         }
-        repo.openStudioPanel(tab)
+        repo.openStudioPanel(tab, section)
         val zone=if(key=="today")"reminders" else key
         val coarse=AndroidPixelStudioBus.coarseStatusForZone(zone)
         scope.launch{InkordHubApi.sendWorkbenchActivity(repo,zone,coarse,coarse,"me")}
     }
     LaunchedEffect(repo.hubUser?.id,repo.activeFamily?.id){guests.clear();focusedGuest=null;visitor=false}
     LaunchedEffect(visible){
-        if(visible) while(true){clock=ZonedDateTime.now(ZoneId.of("Asia/Shanghai"));delay(60_000)}
+        if(visible){
+            repo.consumePendingStudioEcho()?.let { echo ->
+                selfTarget = sceneZone(echo.zone).other
+                selfEchoLabel = echo.label.take(20)
+                selfEchoEpoch++
+                if (!busy) taskStatus = echo.label
+            }
+            while(true){clock=ZonedDateTime.now(ZoneId.of("Asia/Shanghai"));delay(60_000)}
+        }
     }
+    LaunchedEffect(selfEchoEpoch){if(selfEchoLabel.isNotBlank()){delay(3800);selfEchoLabel=""}}
     LaunchedEffect(busy){
         if(previousBusy && !busy && activeZone!="ai"){returning=true;eventVersion++}
         if(!busy && activeZone=="ai") taskStatus="小墨在电脑工位"
@@ -215,6 +257,23 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
                 }
                 "family_update" -> if(!busy)taskStatus="家庭数据已同步"
                 "family_poke" -> if(!busy)taskStatus="收到家人的互动"
+                "family_reminder" -> {
+                    val sender = evt.optString("senderName").ifBlank { "家人" }
+                    val title = evt.optString("title").take(16)
+                    if (!busy) taskStatus = "💌 $sender 发来提醒：$title"
+                    selfEchoLabel = "💌 $title"
+                    selfEchoEpoch++
+                }
+                "user_action_echo" -> {
+                    val z = evt.optString("zone").ifBlank { "lounge" }
+                    val lbl = evt.optString("label").take(20)
+                    selfTarget = sceneZone(z).other
+                    if (lbl.isNotBlank()) {
+                        selfEchoLabel = lbl
+                        selfEchoEpoch++
+                        if (!busy) taskStatus = lbl
+                    }
+                }
             }
         }
     }
@@ -238,7 +297,7 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
     val phase=when(timeMode){"day","sunset","night"->timeMode;else->when(clock.hour){in 6..16->"day";in 17..19->"sunset";else->"night"}}
     val background=when(phase){"night"->R.drawable.studio_room_night;"sunset"->R.drawable.studio_room_sunset;else->R.drawable.studio_room_day}
     Column(Modifier.fillMaxSize().clipToBounds()){
-        if(visible){
+        if(visible && !compact){
             Row(Modifier.fillMaxWidth().heightIn(min=44.dp).background(palette.surfaceVariant).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
                 TextButton(onClick={repo.showAccountCenter=true},modifier=Modifier.heightIn(min=44.dp)){Text(actorName.take(1),fontWeight=FontWeight.Bold)}
                 Column(Modifier.weight(1f)){
@@ -261,16 +320,25 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
                 Box(Modifier.size(sceneWidth,sceneHeight).clipToBounds()){
                     Image(painterResource(background),contentDescription="工作室像素场景",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.FillBounds)
                     Canvas(Modifier.fillMaxSize().pointerInput(visible){
-                        detectTapGestures{tap->
-                            val x=tap.x/size.width*480f;val y=tap.y/size.height*336f
-                            val r=ai.value
-                            if(abs(x-r.x)<20&&y in (r.y-40)..(r.y+12)){openRoom("ai");return@detectTapGestures}
-                            val g=guests.values.firstOrNull{val pos=sceneZone(it.zone).other.pos;abs(x-pos.x)<20&&y in (pos.y-40)..(pos.y+12)}
-                            if(g!=null){focusedGuest=g;return@detectTapGestures}
-                            val zone=sceneZones.firstOrNull{x>=it.left&&x<=it.right&&y>=it.top&&y<=it.bottom}
-                            if(zone!=null){selfTarget=zone.other;openRoom(zone.key)}
-                            else {val cell=cellAt(Offset(x,y));if(walkable(cell))selfTarget=cell}
-                        }
+                        detectTapGestures(
+                            onTap = { tap ->
+                                val x=tap.x/size.width*480f;val y=tap.y/size.height*336f
+                                val r=ai.value
+                                if(abs(x-r.x)<20&&y in (r.y-40)..(r.y+12)){openRoom("ai");return@detectTapGestures}
+                                val g=guests.values.firstOrNull{val pos=sceneZone(it.zone).other.pos;abs(x-pos.x)<20&&y in (pos.y-40)..(pos.y+12)}
+                                if(g!=null){focusedGuest=g;return@detectTapGestures}
+                                val zone=sceneZones.firstOrNull{x>=it.left&&x<=it.right&&y>=it.top&&y<=it.bottom}
+                                if(zone!=null){selfTarget=zone.other;openRoom(zone.key)}
+                                else {val cell=cellAt(Offset(x,y));if(walkable(cell))selfTarget=cell}
+                            },
+                            onLongPress = { tap ->
+                                val x=tap.x/size.width*480f;val y=tap.y/size.height*336f
+                                val zone=sceneZones.firstOrNull{x>=it.left&&x<=it.right&&y>=it.top&&y<=it.bottom}
+                                if(zone!=null && zone.key in setOf("reminders","ledger","wiki","kitchen")){
+                                    quickActionRoom = if(zone.key=="reminders") "today" else zone.key
+                                }
+                            }
+                        )
                     }){
                         drawIntoCanvas{composeCanvas->
                             val cv=composeCanvas.nativeCanvas
@@ -300,8 +368,13 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
                                 }
                                 caption(name,x,y+14)
                             }
-                            for(z in sceneZones.filter{it.key!="lounge"})caption(z.label,(z.left+z.right)/2,z.top-3)
+                            for(z in sceneZones.filter{it.key!="lounge"}){
+                                val (bText, bAlert) = badgeForRoom(z.key)
+                                val zoneLabel = if (bText.isNotBlank() && z.key in setOf("reminders","ledger","kitchen","wiki")) "${z.label}·$bText" else z.label
+                                caption(zoneLabel,(z.left+z.right)/2,z.top-3, if (bAlert) "#FCA5A5" else "#FFF5DF")
+                            }
                             human(me.value,actorName,false,"#7DAA75")
+                            if(selfEchoLabel.isNotBlank())caption(selfEchoLabel,me.value.x,me.value.y-36,"#BBF7D0")
                             guests.values.forEach{g->human(sceneZone(g.zone).other.pos,g.name,false,"#D39A51")}
                             if(visitor)human(sceneZone("mcp").other.pos,"MCP访客",false,"#6BB3FA")
                             human(ai.value,"小墨 AI",true)
@@ -310,23 +383,93 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean) {
                             cv.restore()
                         }
                     }
-                    Text("工作室实时动态\n$taskStatus",style=TextStyle(color=Color.White,fontSize=10.sp,fontWeight=FontWeight.SemiBold,shadow=Shadow(Color.Black,Offset(1f,1f),3f)), modifier=Modifier.align(Alignment.TopStart).padding(5.dp).widthIn(max=sceneWidth*0.58f),maxLines=3,overflow=TextOverflow.Ellipsis)
+                    if(!compact){
+                        Text("工作室实时动态\n$taskStatus",style=TextStyle(color=Color.White,fontSize=10.sp,fontWeight=FontWeight.SemiBold,shadow=Shadow(Color.Black,Offset(1f,1f),3f)), modifier=Modifier.align(Alignment.TopStart).padding(5.dp).widthIn(max=sceneWidth*0.58f),maxLines=3,overflow=TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
-        if(visible){
+        if(visible && !compact){
             Row(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 listOf("today" to "今天","ledger" to "记账","wiki" to "知识库","kitchen" to "小厨房").forEach{(key,name)->
-                    Column(Modifier.weight(1f).heightIn(min=48.dp).background(palette.surface,StudioPixel).border(1.5.dp,palette.outline,StudioPixel).clickable{openRoom(key)}.padding(3.dp),
-                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                        StudioGlyph(key,Modifier.size(20.dp));Text(name,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+                    val (badge, alert) = badgeForRoom(key)
+                    Column(
+                        Modifier.weight(1f).heightIn(min=48.dp)
+                            .background(palette.surface,StudioPixel)
+                            .border(1.5.dp,if(alert) palette.error else palette.outline,StudioPixel)
+                            .combinedClickable(onClick={openRoom(key)}, onLongClick={quickActionRoom=key})
+                            .padding(3.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center
+                    ){
+                        StudioGlyph(key,Modifier.size(18.dp))
+                        Text(name,fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+                        if(badge.isNotBlank()){
+                            Text(badge,fontSize=9.sp,fontWeight=FontWeight.Medium,color=if(alert) palette.error else palette.primary,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
         }
     }
+    quickActionRoom?.let { roomKey ->
+        val (title, actions) = when (roomKey) {
+            "today" -> "今天 · 快捷直达" to listOf(
+                "➕ 新建提醒" to { openRoom("today", "add") },
+                "📅 打开日历" to { openRoom("today", "calendar") },
+                "💌 家庭提醒中心" to { repo.showFamilyReminderCenter = true },
+                "✨ 问小墨今天安排" to { repo.askXiaomoFromRoom(InkTab.TODAY) }
+            )
+            "ledger" -> "记账 · 快捷直达" to listOf(
+                "➕ 记一笔" to { openRoom("ledger", "add") },
+                "📊 本月统计" to { openRoom("ledger", "stats") },
+                "💳 资产与账户" to { openRoom("ledger", "assets") },
+                "✨ 让小墨分析账单" to { repo.askXiaomoFromRoom(InkTab.LEDGER) }
+            )
+            "wiki" -> "知识库 · 快捷直达" to listOf(
+                "➕ 新建笔记" to { openRoom("wiki", "new") },
+                "📚 浏览全部笔记" to { openRoom("wiki") },
+                "✨ 让小墨检索知识库" to { repo.askXiaomoFromRoom(InkTab.WIKI) }
+            )
+            else -> "小厨房 · 快捷直达" to listOf(
+                "🍽️ 翻看菜单" to { openRoom("kitchen", "menu") },
+                "📝 今日点单" to { openRoom("kitchen", "orders") },
+                "💭 想吃心愿" to { openRoom("kitchen", "wishes") },
+                "✨ 让小墨推荐今晚吃啥" to { repo.askXiaomoFromRoom(InkTab.KITCHEN) }
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { quickActionRoom = null },
+            title = { Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    actions.forEach { (label, act) ->
+                        OutlinedButton(
+                            onClick = { quickActionRoom = null; act() },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
+                            shape = StudioPixel
+                        ) { Text(label) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { quickActionRoom = null }) { Text("关闭") } }
+        )
+    }
     focusedGuest?.let{ guest->
         AlertDialog(onDismissRequest={focusedGuest=null},title={Text(guest.name)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(guest.status.ifBlank{"在线室友"})
+            Button(
+                onClick = {
+                    repo.familyReminderDraft = DirectFamilyReminderDraft(recipient = guest.id)
+                    repo.showFamilyReminderCenter = true
+                    focusedGuest = null
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                shape = StudioPixel
+            ) { Text("💌 给 TA 发一条提醒") }
+            OutlinedButton(
+                onClick = { openRoom("kitchen", "orders"); focusedGuest = null },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                shape = StudioPixel
+            ) { Text("🍲 看看共享小厨房") }
             listOf("👋 拍一拍" to "👋 拍了拍你","🍜 催饭" to "🍜 今晚吃啥呀","☕ 辛苦了" to "☕ 辛苦啦","❤️ 比心" to "❤️ 比心").forEach{(label,emoji)->
                 OutlinedButton(onClick={scope.launch{InkordHubApi.sendFamilyPoke(repo,guest.id,emoji)};focusedGuest=null},modifier=Modifier.fillMaxWidth().heightIn(min=44.dp),shape=StudioPixel){Text(label)}
             }

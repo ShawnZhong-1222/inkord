@@ -39,14 +39,13 @@ def run():
     wait_for('工作室像素场景',45)
     assert_scene('live-light')
     assert len(nodes('设置')) == 1, 'duplicate settings entry'
-    # Home is a preview with an explicit agent route, not a focusable composer.
-    assert not any(n.get('class')=='android.widget.EditText' for n in ui().iter('node')), 'home exposes a keyboard input'
-    tap('和小墨对话');wait_for('显示工作室');assert len(nodes('设置')) == 1
+    # v6.3.0: Home renders live Pixel Studio + inline editable chat composer on the same screen.
     def edit_node():
         return next(n for n in ui().iter('node') if n.get('class')=='android.widget.EditText')
     def tap_node(n):
         x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds')))
         adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+    assert any(n.get('class')=='android.widget.EditText' for n in ui().iter('node')), 'home missing inline chat composer'
     def keyboard_case(suffix):
         tap_node(edit_node())
         adb('shell','input','text','SyntheticDraft')
@@ -56,20 +55,20 @@ def run():
         assert 'mInputShown=true' in adb('shell','dumpsys','input_method'), 'IME did not open'
         bar=wait_for('发送')
         barbox=list(map(int,re.findall(r'\d+',bar.get('bounds'))))
-        im=snapshot('agent-keyboard-'+suffix)
-        # Top title, editable composer and send remain on-screen, above the IME.
+        im=snapshot('studio-inline-keyboard-'+suffix)
+        # Compact live studio stays mounted, and composer + send remain above the IME.
+        wait_for('工作室像素场景')
         assert 0 < box[1] < box[3] < im.height*0.85, ('composer outside keyboard-safe viewport',box)
         assert 0 < barbox[1] < barbox[3] < im.height*0.85
-        wait_for('显示工作室')
         adb('shell','input','keyevent','KEYCODE_BACK')
         time.sleep(.5)
-        wait_for('显示工作室')
+        wait_for('墨序 · 工作室')
+        # Expand to fullscreen chat and collapse back while preserving draft.
+        tap('全屏展开对话'); wait_for('显示工作室'); assert len(nodes('设置')) == 1
+        assert 'SyntheticDraft' in (edit_node().get('text') or ''), 'expand lost draft'
         tap('显示工作室'); wait_for('墨序 · 工作室')
         assert_scene('agent-back-'+suffix)
-        wait_for('继续未发送草稿')
-        assert not any(n.get('class')=='android.widget.EditText' for n in ui().iter('node')), 'home regained input'
-        tap('继续未发送草稿'); wait_for('显示工作室')
-        assert 'SyntheticDraft' in (edit_node().get('text') or ''), 'return lost draft'
+        assert 'SyntheticDraft' in (edit_node().get('text') or ''), 'collapse lost draft'
         # clear only synthetic text
         tap_node(edit_node())
         adb('shell','input','keyevent','KEYCODE_MOVE_END')
@@ -79,7 +78,6 @@ def run():
     keyboard_case('390')
     adb('shell','wm','size','640x1280');time.sleep(2)
     keyboard_case('320')
-    tap('显示工作室');wait_for('墨序 · 工作室')
     adb('shell','wm','size','780x1688');time.sleep(2)
     assert len(nodes('设置')) == 1
     tap('设置');wait_for('全局设置')

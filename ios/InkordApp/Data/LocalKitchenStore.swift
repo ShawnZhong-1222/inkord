@@ -381,6 +381,8 @@ final class LocalKitchenStore: ObservableObject {
         )
         orders.insert(order, at: 0)
         save()
+        let firstDish = items.first?.name ?? "餐单"
+        PixelStudioEventBus.emit(["type": "user_action_echo", "zone": "kitchen", "label": "🍲 已点：\(firstDish.prefix(8))"])
         return order
     }
 

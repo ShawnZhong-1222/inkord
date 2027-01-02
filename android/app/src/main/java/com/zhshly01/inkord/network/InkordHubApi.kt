@@ -95,6 +95,7 @@ object InkordHubApi {
                                 } else if (trimmed.startsWith("data:") && curEvent == "family_reminder") {
                                     withContext(Dispatchers.Main) {
                                         loadDirectFamilyReminders(repo)
+                                        AndroidPixelStudioBus.emit(JSONObject().put("type", "family_reminder").put("label", "💌 收到新家庭提醒"))
                                         repo.showToast("家庭互发提醒已更新")
                                     }
                                     curEvent = ""

@@ -64,9 +64,9 @@ import java.io.File
 internal fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, showEmbeddedSettings: Boolean = true) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    val agentOpen = !embedded || repo.studioPanel == InkTab.AI
-    LaunchedEffect(agentOpen) {
-        if (!agentOpen) focus.clearFocus()
+    val isExpandedChat = !embedded || repo.studioPanel == InkTab.AI
+    LaunchedEffect(repo.studioPanel) {
+        if (embedded && repo.studioPanel != null && repo.studioPanel != InkTab.AI) focus.clearFocus()
     }
     var inputText by remember { mutableStateOf("") }
     var attachedImageB64 by remember { mutableStateOf<String?>(null) }
@@ -107,21 +107,21 @@ internal fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, sho
 
     Column(modifier = Modifier.fillMaxSize().studioBrickPaper(MaterialTheme.colorScheme.background,MaterialTheme.colorScheme.outline).then(if (embedded) Modifier else Modifier.imePadding())) {
         if (embedded) {
-            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).heightIn(min = 44.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { focus.clearFocus(); if (agentOpen) repo.closeStudioPanel() else repo.openStudioPanel(InkTab.AI) }) {
-                    Icon(if (agentOpen) Icons.Outlined.ArrowBack else Icons.Outlined.ChatBubbleOutline, contentDescription = if (agentOpen) "显示工作室" else "扩大对话区域")
+            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).heightIn(min = 40.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { focus.clearFocus(); if (isExpandedChat) repo.closeStudioPanel() else repo.openStudioPanel(InkTab.AI) }, modifier = Modifier.size(38.dp)) {
+                    Icon(if (isExpandedChat) Icons.Outlined.CloseFullscreen else Icons.Outlined.OpenInFull, contentDescription = if (isExpandedChat) "显示工作室" else "全屏展开对话", modifier = Modifier.size(18.dp))
                 }
-                TextButton(onClick = { if (agentOpen) { focus.clearFocus(); showConvDialog = true } else repo.openStudioPanel(InkTab.AI) }, modifier = Modifier.weight(1f)) {
-                    StudioGlyph("ai", Modifier.size(24.dp))
-                    Spacer(Modifier.width(8.dp))
+                TextButton(onClick = { focus.clearFocus(); showConvDialog = true }, modifier = Modifier.weight(1f)) {
+                    StudioGlyph("ai", Modifier.size(22.dp))
+                    Spacer(Modifier.width(7.dp))
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                        Text("小墨", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text(if (repo.aiRunning) "正在处理任务" else if (agentOpen && conv.messages.isNotEmpty()) conv.title else "私人智能体 · 随时交谈", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("小墨", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(if (repo.aiRunning) "正在处理任务" else if (conv.messages.isNotEmpty()) conv.title else "同屏直聊 · 随时吩咐", fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (agentOpen) Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "切换对话", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "切换对话", modifier = Modifier.size(16.dp))
                 }
-                if (agentOpen) IconButton(onClick = { focus.clearFocus(); repo.createNewConversation() }) { Icon(Icons.Outlined.Edit, contentDescription = "新建对话") }
-                if (showEmbeddedSettings) { IconButton(onClick = { repo.showGlobalSettings = true }) { Icon(Icons.Outlined.Settings, contentDescription = "设置") } }
+                IconButton(onClick = { focus.clearFocus(); repo.createNewConversation() }, modifier = Modifier.size(38.dp)) { Icon(Icons.Outlined.Edit, contentDescription = "新建对话", modifier = Modifier.size(18.dp)) }
+                if (showEmbeddedSettings) { IconButton(onClick = { repo.showGlobalSettings = true }, modifier = Modifier.size(38.dp)) { Icon(Icons.Outlined.Settings, contentDescription = "设置", modifier = Modifier.size(18.dp)) } }
             }
         } else CenterAlignedTopAppBar(
             title = {
@@ -152,7 +152,7 @@ internal fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, sho
                         if (repo.aiApiKey.isBlank()) TextButton(onClick = { repo.showGlobalSettings = true }) { Text("配置 AI 模型") }
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("查今日安排", "查本月账单", "今晚吃啥", "查知识库").forEach { prompt ->
-                                OutlinedButton(onClick = { inputText = prompt; if (!agentOpen) repo.openStudioPanel(InkTab.AI) }, shape = StudioPixel) { Text(prompt, fontSize = 12.sp) }
+                                OutlinedButton(onClick = { inputText = prompt }, shape = StudioPixel) { Text(prompt, fontSize = 12.sp) }
                             }
                         }
                     }
@@ -258,6 +258,51 @@ internal fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, sho
                                 }
                             }
                         }
+                        if (!isUser && msg.traces.isNotEmpty()) {
+                            val jumpItems = remember(msg.traces) {
+                                val seen = mutableSetOf<String>()
+                                val out = mutableListOf<Triple<String, String, () -> Unit>>()
+                                msg.traces.filter { it.ok }.forEach { tr ->
+                                    val low = tr.name.lowercase()
+                                    when {
+                                        low == "reminder_send_family" || low == "reminder_family_status" ->
+                                            if (seen.add("fam_rem")) out.add(Triple("today", "查看家庭提醒 →") { repo.showFamilyReminderCenter = true })
+                                        low.startsWith("ledger_") || low.contains("budget") ->
+                                            if (seen.add("ledger")) out.add(Triple("ledger", "去记账查看 →") { repo.openStudioPanel(InkTab.LEDGER, "list") })
+                                        low.startsWith("kitchen_") || low.contains("dish") || low.contains("recipe") -> {
+                                            val sec = if (low.contains("order")) "orders" else "menu"
+                                            if (seen.add("kitchen_$sec")) out.add(Triple("kitchen", if (sec == "orders") "看今日餐单 →" else "去小厨房查看 →") { repo.openStudioPanel(InkTab.KITCHEN, sec) })
+                                        }
+                                        low.startsWith("wiki_") ->
+                                            if (seen.add("wiki")) out.add(Triple("wiki", "去知识库查看 →") { repo.openStudioPanel(InkTab.WIKI) })
+                                        low.startsWith("reminder_") || low.startsWith("calendar_") || low.startsWith("todo_") ->
+                                            if (seen.add("today")) out.add(Triple("today", "去今天日程 →") { repo.openStudioPanel(InkTab.TODAY, "reminders") })
+                                    }
+                                }
+                                out
+                            }
+                            if (jumpItems.isNotEmpty()) {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    jumpItems.forEach { (glyph, label, onJump) ->
+                                        Surface(
+                                            shape = StudioPixel,
+                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            border = androidx.compose.foundation.BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary),
+                                            modifier = Modifier.clickable { focus.clearFocus(); onJump() }
+                                        ) {
+                                            Row(
+                                                Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                StudioGlyph(glyph, Modifier.size(14.dp))
+                                                Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if (conv.compactedBeforeCount > 0 && msgIdx == conv.compactedBeforeCount - 1 && conv.compactedSummary.isNotBlank()) {
                             Column(
                                 modifier = Modifier
@@ -299,17 +344,36 @@ internal fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, sho
             InkordAndroidAgent.refreshAiQuota(repo, silent = true)
         }
         var showQuotaMenu by remember { mutableStateOf(false) }
-        if (!agentOpen) {
-            // A button, never an editable text field, on the home scene. No keyboard-driven layout jump.
+        repo.studioChatContext?.let { ctx ->
             Surface(color = MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable { repo.openStudioPanel(InkTab.AI) }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StudioGlyph("ai", Modifier.size(24.dp))
-                    Spacer(Modifier.width(9.dp))
-                    Text(if (inputText.isNotBlank() || attachedImageB64 != null || attachedFileDoc != null) "继续未发送草稿" else "和小墨对话", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Outlined.ChevronRight, contentDescription = null)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(ctx.badgeTitle, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { repo.studioChatContext = null }, modifier = Modifier.size(22.dp)) {
+                            Icon(Icons.Filled.Cancel, contentDescription = "清除上下文", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ctx.quickPrompts.forEach { qp ->
+                            Surface(
+                                shape = StudioPixel,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                modifier = Modifier.clickable {
+                                    val fullPrompt = "[${ctx.contextPrompt}]\n$qp"
+                                    repo.studioChatContext = null
+                                    focus.clearFocus()
+                                    scope.launch { InkordAndroidAgent.send(repo, fullPrompt) }
+                                }
+                            ) {
+                                Text(qp, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            }
+                        }
+                    }
                 }
             }
-        } else Surface(color = MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+        }
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -508,6 +572,10 @@ internal fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, sho
                                 val bodyNote = if (snip.isBlank()) "（如需深入检索可调用 wiki_read(id=\"${fDoc.id}\")）"
                                 else "已提取正文摘录（知识库ID=${fDoc.id}）：\n```\n$snip\n```"
                                 q = "$baseQ\n\n【用户附加文件：${fDoc.title}｜格式：${fDoc.format}】\n$bodyNote"
+                            }
+                            repo.studioChatContext?.let { ctx ->
+                                repo.studioChatContext = null
+                                q = "[${ctx.contextPrompt}]\n$q"
                             }
                             focus.clearFocus()
                             scope.launch { InkordAndroidAgent.send(repo, q, img) }

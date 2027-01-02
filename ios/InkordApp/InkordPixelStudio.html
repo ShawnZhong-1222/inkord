@@ -291,6 +291,17 @@
   html.native-android .main { padding:3px; }
   html.native-android .stage-wrap { flex:1 1 auto; }
   html.native-android .stage-inner { height:100%; width:auto; max-width:100%; aspect-ratio:480/336; }
+  /* Compact live stage when keyboard is active on the same screen. */
+  html.compact-stage .topbar,html.compact-stage .dock { display:none; }
+  html.compact-stage .main { padding:2px 4px; gap:0; }
+  html.compact-stage .hud-top { top:3px; left:5px; right:5px; }
+  html.compact-stage .feed-card { display:none; }
+  html.compact-stage .zone-tag,html.compact-stage .actor-tag { font-size:9px; }
+  .zone-badge { display:inline-block; margin-left:3px; padding:0 3px; font-size:9px; font-weight:800; background:#b45309; color:#fff8eb; vertical-align:middle; }
+  .zone-badge.warn { background:#dc2626; color:#fff; }
+  .zone-badge.mail { background:#2563eb; color:#fff; }
+  .dock-btn .sub.warn { color:#dc2626; font-weight:700; }
+  .dock-btn .sub.accent { color:var(--accent); font-weight:700; }
   @media (max-height:220px) {
     html.native-android .hud-top { top:3px;left:4px;right:4px; }
     html.native-android .feed-card { top:28px; }
@@ -994,12 +1005,30 @@
   // Sync Crisp Retina DOM Overlay Elements (updated cleanly every ~3 frames or when changed)
   function syncRetinaOverlay() {
     const htmlParts = [];
-    // Workstation crisp labels
+    // Workstation crisp labels + live micro-badges
     for (const z of Object.values(ZONES)) {
       if (!z.tag) continue;
       const lx = (z.tagPos[0] / W) * 100;
       const ly = (z.tagPos[1] / H) * 100;
-      htmlParts.push(`<div class="zone-tag" style="left:${lx.toFixed(2)}%;top:${ly.toFixed(2)}%">${z.tag}</div>`);
+      let badgeHtml = '';
+      if (z.id === 'reminders') {
+        if (Number(appState.unreadFamilyReminders || 0) > 0) {
+          badgeHtml += `<span class="zone-badge mail">💌${appState.unreadFamilyReminders}</span>`;
+        }
+        if (Number(appState.overdueCount || 0) > 0) {
+          badgeHtml += `<span class="zone-badge warn">!${appState.overdueCount}</span>`;
+        } else if (Number(appState.todayTodoCount || 0) > 0) {
+          badgeHtml += `<span class="zone-badge">${appState.todayTodoCount}</span>`;
+        }
+      } else if (z.id === 'ledger' && Number(appState.budgetRatio || 0) >= 0.8) {
+        const pct = Math.round(Number(appState.budgetRatio) * 100);
+        badgeHtml = `<span class="zone-badge ${pct >= 100 ? 'warn' : ''}">${pct}%</span>`;
+      } else if (z.id === 'kitchen' && Number(appState.todayOrderCount || 0) > 0) {
+        badgeHtml = `<span class="zone-badge">🍲${appState.todayOrderCount}</span>`;
+      } else if (z.id === 'wiki' && Number(appState.wikiCount || 0) > 0) {
+        badgeHtml = `<span class="zone-badge">${appState.wikiCount}</span>`;
+      }
+      htmlParts.push(`<div class="zone-tag" style="left:${lx.toFixed(2)}%;top:${ly.toFixed(2)}%">${z.tag}${badgeHtml}</div>`);
     }
     // Actor name tags + speech bubbles
     for (const a of allActors()) {
@@ -1279,6 +1308,32 @@
         // Keep the assistant at its current real task.
       }
       pushLog(evt.summary || '家庭共享数据已实时同步', '家庭');
+    } else if (type === 'user_action_echo') {
+      const z = ZONES[evt.zone] || ZONES.lounge;
+      const txt = String(evt.label || z.detail || '已完成').slice(0, 24);
+      moveActorTo(coreActors.me, z.standAlt.c, z.standAlt.r, () => {
+        setBubble(coreActors.me, txt, 3.8);
+        spawnParticles(coreActors.me.x, coreActors.me.y - 22, 'spark', 7);
+        spawnFloat(coreActors.me.x, coreActors.me.y - 36, txt, '#fde047');
+        if (z.id === 'ledger') ledgerCoins = 3.5;
+        if (z.id === 'kitchen') stoveFire = 4.5;
+        if (z.id === 'wiki') wikiSpark = 3.5;
+      });
+      setStatus(txt);
+      pushLog(txt, '完成');
+    } else if (type === 'family_reminder') {
+      const rz = ZONES.reminders;
+      const txt = String(evt.label || '💌 收到新家庭提醒').slice(0, 24);
+      const fromActor = evt.senderId && familyActors.get(evt.senderId);
+      if (fromActor) {
+        setBubble(fromActor, txt, 5.5);
+        spawnFloat(fromActor.x, fromActor.y - 36, txt, '#93c5fd');
+      } else {
+        spawnFloat(rz.tagPos[0], rz.tagPos[1] - 12, txt, '#93c5fd');
+      }
+      spawnParticles(rz.tagPos[0], rz.tagPos[1], 'spark', 7);
+      setStatus(txt);
+      pushLog(txt, '家庭提醒');
     }
     syncRetinaOverlay();
   }
@@ -1292,6 +1347,8 @@
     if (['ink','bamboo','ocean','amber','plum'].includes(st.themeStyle)) document.documentElement.dataset.theme = st.themeStyle;
     if (st.isDark === false) document.documentElement.classList.add('theme-light');
     else if (st.isDark === true) document.documentElement.classList.remove('theme-light');
+    if (st.compactMode === true) document.documentElement.classList.add('compact-stage');
+    else if (st.compactMode === false) document.documentElement.classList.remove('compact-stage');
 
     document.getElementById('avatarChar').textContent = (appState.userInitial || appState.userName || '墨').slice(0, 1).toUpperCase();
     coreActors.me.name = appState.userName || '我';
@@ -1303,22 +1360,76 @@
       dot.classList.add('offline'); lb.classList.add('offline'); lb.textContent = '本地模式';
     }
     const badgePart = appState.todayBadge ? ` · ${appState.todayBadge}` : '';
-    document.getElementById('hudSummary').textContent = `今日 ${appState.todayTodoCount} 提醒${badgePart}`;
-    document.getElementById('statToday').textContent = `${appState.todayTodoCount} 提醒`;
-    document.getElementById('statLedger').textContent = appState.monthExpense || '本月 ¥0';
+    const famRemPart = Number(appState.unreadFamilyReminders || 0) > 0 ? ` · 💌${appState.unreadFamilyReminders}` : '';
+    document.getElementById('hudSummary').textContent = `今日 ${appState.todayTodoCount} 提醒${famRemPart}${badgePart}`;
+    const statToday = document.getElementById('statToday');
+    statToday.textContent = Number(appState.unreadFamilyReminders || 0) > 0
+      ? `${appState.todayTodoCount}提醒 · 💌${appState.unreadFamilyReminders}`
+      : `${appState.todayTodoCount} 提醒`;
+    statToday.className = 'sub' + (Number(appState.overdueCount || 0) > 0 ? ' warn' : (Number(appState.unreadFamilyReminders || 0) > 0 ? ' accent' : ''));
+    const statLedger = document.getElementById('statLedger');
+    statLedger.textContent = appState.monthExpense || '本月 ¥0';
+    statLedger.className = 'sub' + (Number(appState.budgetRatio || 0) >= 1 ? ' warn' : (Number(appState.budgetRatio || 0) >= 0.8 ? ' accent' : ''));
     document.getElementById('statWiki').textContent = `${appState.wikiCount} 份文档`;
-    document.getElementById('statKitchen').textContent = `${appState.kitchenDishesCount} 道菜`;
+    const statKitchen = document.getElementById('statKitchen');
+    statKitchen.textContent = Number(appState.todayOrderCount || 0) > 0
+      ? `今晚 ${appState.todayOrderCount} 单`
+      : `${appState.kitchenDishesCount} 道菜`;
+    statKitchen.className = 'sub' + (Number(appState.todayOrderCount || 0) > 0 ? ' accent' : '');
     updateFamilyLabel();
     syncRetinaOverlay();
   }
 
   const ROOM_ACTIONS = {
-    today: [{label:'今日概览', section:'overview'}, {label:'新增提醒', section:'add'}, {label:'日历', section:'calendar'}, {label:'提醒事项', section:'reminders'}],
-    ledger: [{label:'查看账本', section:'list'}, {label:'记一笔', section:'add'}, {label:'统计', section:'stats'}, {label:'资产', section:'assets'}],
+    today: [
+      {label:'今日概览', section:'overview'},
+      {label:'➕ 新增提醒', section:'add'},
+      {label:'💌 家庭互发提醒', customAction:'open_family_reminders'},
+      {label:'📅 月历', section:'calendar'}
+    ],
+    ledger: [
+      {label:'查看账本', section:'list'},
+      {label:'➕ 记一笔', section:'add'},
+      {label:'📊 统计', section:'stats'},
+      {label:'💼 资产', section:'assets'}
+    ],
     ai: [{label:'打开完整对话'}],
-    wiki: [{label:'打开书架'}, {label:'新建笔记', section:'new'}],
-    kitchen: [{label:'去点菜', section:'menu'}, {label:'查看餐单', section:'orders'}, {label:'许愿', section:'wishes'}]
+    wiki: [
+      {label:'打开书架'},
+      {label:'📝 新建笔记', section:'new'}
+    ],
+    kitchen: [
+      {label:'🍲 去点菜', section:'menu'},
+      {label:'📋 今日餐单', section:'orders'},
+      {label:'🌠 许愿', section:'wishes'}
+    ]
   };
+  function openRoomQuickCard(navKey) {
+    const z = Object.values(ZONES).find(item => item.nav === navKey);
+    if (!z) return;
+    const descMap = {
+      wiki: `本地共 ${appState.wikiCount} 份知识库文档${appState.latestWikiTitle ? ' · 最近：' + appState.latestWikiTitle : ''}。`,
+      reminders: `今日未完提醒 ${appState.todayTodoCount} 项${Number(appState.unreadFamilyReminders || 0) > 0 ? ' · 未完家庭提醒 ' + appState.unreadFamilyReminders + ' 条' : ''}${appState.todayBadge ? ' · ' + appState.todayBadge : ''}。`,
+      ledger: `本月支出 ${appState.monthExpense}，支持多账本与家庭共享账本。`,
+      kitchen: `小厨房共 ${appState.kitchenDishesCount} 道菜${appState.todayMealsText ? ' · 今日餐单：' + appState.todayMealsText : ''}。`,
+      ai: `当前模型：${appState.aiModelLabel}，支持深度思考与多工具联动。`,
+      mcp: `双向 MCP 接入点与联网工具已就绪。`,
+      lounge: `休息放松一下，窗外实时同步北京时间天色。`
+    };
+    const actions = (ROOM_ACTIONS[z.nav] || []).map((a, i) => ({
+      label: a.label,
+      primary: i === 0,
+      onClick: () => {
+        if (a.customAction === 'open_family_reminders') {
+          document.getElementById('inspectCard').classList.add('hidden');
+          sendToNative({ action: 'open_family_reminders' });
+        } else {
+          openRoom(z.nav, a.section);
+        }
+      }
+    }));
+    showInspect(z.title, descMap[z.id] || '', actions);
+  }
   function openRoom(tab, section) {
     const payload = { action: 'navigate', tab };
     if (section) payload.section = section;
@@ -1359,11 +1470,12 @@
             { label: '💬 查看对话记录', primary: true, onClick: () => { document.getElementById('inspectCard').classList.add('hidden'); sendToNative({ action: 'open_full_chat' }); } }
           ]);
         } else if (a.kind === 'family') {
-          showInspect(`👩 ${a.name}（在线室友）`, '发一个 1 秒 SSE 像素互动表情到对方房间：', [
-            { label: '👋 拍一拍', primary: true, onClick: () => { sendToNative({ action: 'poke_family', targetUserId: a.userId, emoji: '👋 拍了拍你' }); handleStudioEvent({ type: 'family_poke', fromUserId: a.userId, fromName: '你', emoji: '👋 拍了拍' }); document.getElementById('inspectCard').classList.add('hidden'); } },
+          showInspect(`👩 ${a.name}（在线室友）`, '可直接给对方发一条家庭提醒，或发送 1 秒 SSE 像素互动：', [
+            { label: '💌 给 TA 发提醒', primary: true, onClick: () => { document.getElementById('inspectCard').classList.add('hidden'); sendToNative({ action: 'open_family_reminders', targetUserId: a.userId, targetName: a.name }); } },
+            { label: '👋 拍一拍', onClick: () => { sendToNative({ action: 'poke_family', targetUserId: a.userId, emoji: '👋 拍了拍你' }); handleStudioEvent({ type: 'family_poke', fromUserId: a.userId, fromName: '你', emoji: '👋 拍了拍' }); document.getElementById('inspectCard').classList.add('hidden'); } },
             { label: '🍜 催饭', onClick: () => { sendToNative({ action: 'poke_family', targetUserId: a.userId, emoji: '🍜 今晚吃啥呀' }); document.getElementById('inspectCard').classList.add('hidden'); } },
             { label: '☕ 辛苦了', onClick: () => { sendToNative({ action: 'poke_family', targetUserId: a.userId, emoji: '☕ 辛苦啦' }); document.getElementById('inspectCard').classList.add('hidden'); } },
-            { label: '❤️ 比心', onClick: () => { sendToNative({ action: 'poke_family', targetUserId: a.userId, emoji: '❤️ 比心' }); document.getElementById('inspectCard').classList.add('hidden'); } }
+            { label: '🍲 共享小厨房', onClick: () => openRoom('kitchen', 'menu') }
           ]);
         } else if (a.kind === 'me') {
           showInspect(`🧑 ${a.name}（我的分身）`, '你的活动仅在本机同步详情；家庭成员只会看到「看书中/记账中/忙AI中/休息中」粗粒度状态，保护隐私。', [
@@ -1379,19 +1491,7 @@
       if (x >= rx && x <= rx + rw && y >= ry && y <= ry + rh) {
         moveActorTo(coreActors.me, z.standAlt.c, z.standAlt.r, () => setBubble(coreActors.me, z.detail, 4));
         sendToNative({ action: 'self_activity', zone: z.id, detailText: z.detail, coarseText: z.coarse });
-        const descMap = {
-          wiki: `本地共 ${appState.wikiCount} 份知识库文档，支持全文检索与 OCR。`,
-          reminders: `今日未完提醒 ${appState.todayTodoCount} 项${appState.todayBadge ? '，今日日历：' + appState.todayBadge : ''}。`,
-          ledger: `本月支出 ${appState.monthExpense}，支持多账本与家庭共享账本。`,
-          kitchen: `小厨房共 ${appState.kitchenDishesCount} 道菜${appState.todayMealsText ? ' · 今日餐单：' + appState.todayMealsText : ''}。`,
-          ai: `当前模型：${appState.aiModelLabel}，支持深度思考与 39+ 工具联动。`,
-          mcp: `双向 MCP 接入点与联网工具已就绪。`,
-          lounge: `休息放松一下，窗外实时同步北京时间天色。`
-        };
-        const actions = (ROOM_ACTIONS[z.nav] || []).map((a,i)=>({
-          label:a.label, primary:i===0, onClick:()=>openRoom(z.nav,a.section)
-        }));
-        showInspect(z.title, descMap[z.id] || '', actions);
+        openRoomQuickCard(z.nav);
         return;
       }
     }
@@ -1408,7 +1508,23 @@
   document.getElementById('btnSettings').onclick = () => sendToNative({ action: 'open_settings' });
   document.getElementById('btnCloseInspect').onclick = () => document.getElementById('inspectCard').classList.add('hidden');
   document.querySelectorAll('.dock-btn').forEach(b => {
-    b.onclick = () => openRoom(b.dataset.nav);
+    let pressTimer = null;
+    let longPressed = false;
+    const cancelPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+    b.addEventListener('pointerdown', () => {
+      longPressed = false;
+      pressTimer = setTimeout(() => {
+        longPressed = true;
+        openRoomQuickCard(b.dataset.nav);
+      }, 450);
+    });
+    b.addEventListener('pointerup', cancelPress);
+    b.addEventListener('pointerleave', cancelPress);
+    b.addEventListener('pointercancel', cancelPress);
+    b.onclick = () => {
+      if (longPressed) { longPressed = false; return; }
+      openRoom(b.dataset.nav);
+    };
   });
   document.querySelectorAll('.time-btn').forEach(b => {
     b.onclick = () => {
