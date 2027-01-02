@@ -98,12 +98,11 @@ fun AccountCenterSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                     var pNewPw by remember { mutableStateOf("") }
                     InkGroupCard {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(
-                                modifier = Modifier.size(48.dp).clip(StudioPixel).background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(user.initial, color = MaterialTheme.colorScheme.onPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            }
+                            PixelAvatarBox(
+                                avatar = AndroidPixelAvatar.fromId(repo.userAvatarId),
+                                initial = user.initial,
+                                modifier = Modifier.size(50.dp)
+                            )
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(user.displayName, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -129,6 +128,13 @@ fun AccountCenterSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                                 showProfileEdit = true
                             }) { Text("编辑", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                         }
+                        HorizontalDivider()
+                        Text("更换像素头像", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        PixelAvatarPickerRow(
+                            selected = AndroidPixelAvatar.fromId(repo.userAvatarId),
+                            initial = user.initial,
+                            onSelect = { av -> repo.userAvatarId = av.id; repo.saveAppearancePrefs() }
+                        )
                     }
                     if (showProfileEdit) {
                         AlertDialog(
@@ -389,6 +395,14 @@ fun AccountCenterSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                         }
                         Text("不登录也可 100% 离线使用记账、AI、知识库与小厨房；登录后可云同步并与家人实时共享指定账本与小厨房。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         InkSegmentedControl(listOf("登录", "注册账号", "忘记密码"), authMode, onSelect = { authMode = it; repo.hubError = null })
+                    }
+
+                    InkGroupCard(title = "我的像素头像") {
+                        PixelAvatarPickerRow(
+                            selected = AndroidPixelAvatar.fromId(repo.userAvatarId),
+                            initial = "墨",
+                            onSelect = { av -> repo.userAvatarId = av.id; repo.saveAppearancePrefs() }
+                        )
                     }
 
                     when (authMode) {

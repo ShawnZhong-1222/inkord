@@ -2,10 +2,22 @@ package com.zhshly01.inkord
 
 import android.graphics.Paint
 import android.graphics.Color as AndroidColor
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -141,9 +153,7 @@ private data class SceneGuest(val id:String,val name:String,val zone:String,val 
 @Composable
 fun PixelStudioScreen(repo: InkordRepository, visible: Boolean, compact: Boolean = false) {
     val scope=rememberCoroutineScope()
-    var timeMode by remember { mutableStateOf("auto") }
     var clock by remember { mutableStateOf(ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))) }
-    var timeMenu by remember { mutableStateOf(false) }
     var activeZone by remember { mutableStateOf("ai") }
     var returning by remember { mutableStateOf(false) }
     var taskStatus by remember { mutableStateOf("小墨在电脑工位") }
@@ -294,23 +304,62 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean, compact: Boolean
         if(!visible)return@LaunchedEffect
         for(cell in scenePath(cellAt(me.value),selfTarget))if((me.value-cell.pos).getDistance()>1f)me.animateTo(cell.pos,tween(140,easing=LinearEasing))
     }
-    val phase=when(timeMode){"day","sunset","night"->timeMode;else->when(clock.hour){in 6..16->"day";in 17..19->"sunset";else->"night"}}
+    val phase=when(repo.studioTimeMode){"day","sunset","night"->repo.studioTimeMode;else->when(clock.hour){in 6..16->"day";in 17..19->"sunset";else->"night"}}
     val background=when(phase){"night"->R.drawable.studio_room_night;"sunset"->R.drawable.studio_room_sunset;else->R.drawable.studio_room_day}
+    val userAvatar = AndroidPixelAvatar.fromId(repo.userAvatarId)
+    val pulseTransition = rememberInfiniteTransition(label = "onlinePulse")
+    val livePulse by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.45f,
+        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
+        label = "pulseAlpha"
+    )
     Column(Modifier.fillMaxSize().clipToBounds()){
         if(visible && !compact){
-            Row(Modifier.fillMaxWidth().heightIn(min=44.dp).background(palette.surfaceVariant).padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
-                TextButton(onClick={repo.showAccountCenter=true},modifier=Modifier.heightIn(min=44.dp)){Text(actorName.take(1),fontWeight=FontWeight.Bold)}
-                Column(Modifier.weight(1f)){
-                    Text("墨序 · 工作室",fontSize=14.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                    Text(if(repo.isRealtimeConnected)"在线" else "本地模式",fontSize=10.sp,color=palette.onSurfaceVariant)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min=42.dp).background(palette.surfaceVariant)
+                    .semantics { contentDescription = "工作室顶栏" }
+                    .padding(horizontal=6.dp, vertical=3.dp),
+                verticalAlignment=Alignment.CenterVertically,
+                horizontalArrangement=Arrangement.spacedBy(8.dp)
+            ){
+                Box(
+                    modifier = Modifier.clickable { repo.showAccountCenter = true }.semantics { contentDescription = "登录中心" },
+                    contentAlignment = Alignment.BottomEnd
+                ) {
+                    PixelAvatarBox(avatar = userAvatar, initial = actorName, modifier = Modifier.size(34.dp))
+                    Box(
+                        Modifier.size(9.dp).clip(StudioPixel)
+                            .background(if (repo.isRealtimeConnected) Color(0xFF22C55E) else Color(0xFF94A3B8))
+                            .alpha(if (repo.isRealtimeConnected) livePulse else 1f)
+                    )
                 }
-                Box {
-                    TextButton(onClick={timeMenu=true},modifier=Modifier.heightIn(min=44.dp)){Text(when(timeMode){"day"->"白天";"sunset"->"黄昏";"night"->"夜晚";else->"自动"},fontSize=11.sp)}
-                    DropdownMenu(expanded=timeMenu,onDismissRequest={timeMenu=false}){
-                        listOf("auto" to "自动","day" to "白天","sunset" to "黄昏","night" to "夜晚").forEach{(key,label)->DropdownMenuItem(text={Text(label)},onClick={timeMode=key;timeMenu=false})}
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)){
+                    AnimatedContent(
+                        targetState = taskStatus,
+                        transitionSpec = { (fadeIn(tween(180)) + slideInVertically { it / 3 }).togetherWith(fadeOut(tween(140)) + slideOutVertically { -it / 3 }) },
+                        label = "studioStatusTicker"
+                    ) { statusText ->
+                        Text(statusText, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(
+                            if(repo.isRealtimeConnected) "在线" else "本地",
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if(repo.isRealtimeConnected) Color(0xFF16A34A) else palette.onSurfaceVariant
+                        )
+                        val subInfo = buildString {
+                            if (guests.isNotEmpty()) append("家庭在线 ${guests.size} 人")
+                            else append(repo.activeFamily?.name?.ifBlank { "单人工作室" } ?: "单人工作室")
+                            if (todayOpen > 0) append(" · 今日 $todayOpen 提醒")
+                        }
+                        Text(subInfo, fontSize = 10.sp, color = palette.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                TextButton(onClick={repo.showGlobalSettings=true},modifier=Modifier.heightIn(min=44.dp)){Text("设置",fontSize=12.sp)}
+                TextButton(onClick={repo.showGlobalSettings=true},modifier=Modifier.heightIn(min=36.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=2.dp)){
+                    Text("设置",fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                }
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(palette.background).clipToBounds(),contentAlignment=Alignment.Center){
@@ -354,14 +403,40 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean, compact: Boolean
                                 val x=pos.x.roundToInt().toFloat();val y=pos.y.roundToInt().toFloat()
                                 rect(x-10,y+1,20f,3f,"#633C1E")
                                 if(robot){
-                                    rect(x-2,y-35,4f,7f,"#64748B");rect(x-4,y-37,8f,4f,"#D39A51")
-                                    rect(x-9,y-28,18f,18f,"#1E293B");rect(x-12,y-23,3f,10f,"#D39A51");rect(x+9,y-23,3f,10f,"#D39A51")
-                                    rect(x-6,y-22,12f,8f,"#060911");rect(x-5,y-20,3f,4f,"#7DD3FC");rect(x+2,y-20,3f,4f,"#7DD3FC")
-                                    rect(x-6,y-9,12f,8f,"#0F172A");rect(x-5,y-1,3f,4f,"#475569");rect(x+2,y-1,3f,4f,"#475569")
-                                    if(activeZone=="ai"){rect(x-10,y-7,20f,3f,"#DFBA83");rect(x-8,y-7,3f,1f,"#6B513A");rect(x+2,y-7,3f,1f,"#6B513A")}
-                                    else if(activeZone=="wiki"){rect(x+8,y-16,9f,8f,"#FEF3C7")}
-                                    else if(activeZone=="kitchen"){rect(x-9,y-39,18f,5f,"#FFF5DF")}
-                                    else if(activeZone=="ledger"){rect(x+8,y-14,8f,6f,"#FBBF24")}
+                                    // Iconic Chat-Header Chibi Pixel "小墨" (matches StudioGlyph("ai") 8x8 @ 3px/u)
+                                    val u = 3f
+                                    val ox = x - 4f * u
+                                    val oy = y - 8f * u - 1f
+                                    val eyeHex = if (busy) "#86EFAC" else "#7DAA75"
+                                    val rows = listOf(
+                                        "00111100",
+                                        "01111110",
+                                        "11222211",
+                                        "12433421",
+                                        "12222221",
+                                        "11111111",
+                                        "01000010",
+                                        "01000010"
+                                    )
+                                    rows.forEachIndexed { ry, row ->
+                                        row.forEachIndexed { rx, ch ->
+                                            val col = when(ch) {
+                                                '1' -> "#2B2016"
+                                                '2' -> "#D39A51"
+                                                '3' -> eyeHex
+                                                '4' -> "#1C140D"
+                                                else -> null
+                                            }
+                                            if (col != null) rect(ox + rx * u, oy + ry * u, u, u, col)
+                                        }
+                                    }
+                                    rect(ox + 2 * u, oy + u, u, 1f, "#524030")
+                                    rect(ox + 3 * u, oy + 3 * u, 1f, 1f, "#ECFCCB")
+                                    rect(ox + 4 * u, oy + 3 * u, 1f, 1f, "#ECFCCB")
+                                    if(activeZone=="ai"){rect(x-10,oy+15,20f,3f,"#DFBA83");rect(x-8,oy+15,3f,1f,"#6B513A");rect(x+2,oy+15,3f,1f,"#6B513A")}
+                                    else if(activeZone=="wiki"){rect(x+11,oy+9,8f,7f,"#FEF3C7")}
+                                    else if(activeZone=="kitchen"){rect(x-8,oy-5,16f,4f,"#FFF5DF");rect(x-9,oy-10,18f,5f,"#F8FAFC")}
+                                    else if(activeZone=="ledger"){rect(x+11,oy+10,8f,6f,"#FBBF24")}
                                 }else{
                                     rect(x-8,y-29,16f,9f,"#3D3024");rect(x-6,y-22,12f,10f,"#FCD5B5");rect(x-4,y-21,2f,3f,"#2B2016");rect(x+2,y-21,2f,3f,"#2B2016")
                                     rect(x-8,y-12,16f,9f,accent);rect(x-5,y-3,4f,6f,"#40515A");rect(x+1,y-3,4f,6f,"#40515A")
@@ -378,13 +453,9 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean, compact: Boolean
                             guests.values.forEach{g->human(sceneZone(g.zone).other.pos,g.name,false,"#D39A51")}
                             if(visitor)human(sceneZone("mcp").other.pos,"MCP访客",false,"#6BB3FA")
                             human(ai.value,"小墨 AI",true)
-                            if(toolLabel.isNotBlank()&&!returning)caption(toolLabel,ai.value.x,ai.value.y-43)
-                            caption(clock.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),438f,13f)
+                            if(toolLabel.isNotBlank()&&!returning)caption(toolLabel,ai.value.x,ai.value.y-32)
                             cv.restore()
                         }
-                    }
-                    if(!compact){
-                        Text("工作室实时动态\n$taskStatus",style=TextStyle(color=Color.White,fontSize=10.sp,fontWeight=FontWeight.SemiBold,shadow=Shadow(Color.Black,Offset(1f,1f),3f)), modifier=Modifier.align(Alignment.TopStart).padding(5.dp).widthIn(max=sceneWidth*0.58f),maxLines=3,overflow=TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -393,18 +464,19 @@ fun PixelStudioScreen(repo: InkordRepository, visible: Boolean, compact: Boolean
             Row(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 listOf("today" to "今天","ledger" to "记账","wiki" to "知识库","kitchen" to "小厨房").forEach{(key,name)->
                     val (badge, alert) = badgeForRoom(key)
-                    Column(
-                        Modifier.weight(1f).heightIn(min=48.dp)
+                    Row(
+                        Modifier.weight(1f).heightIn(min=34.dp)
                             .background(palette.surface,StudioPixel)
                             .border(1.5.dp,if(alert) palette.error else palette.outline,StudioPixel)
                             .combinedClickable(onClick={openRoom(key)}, onLongClick={quickActionRoom=key})
-                            .padding(3.dp),
-                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center
+                            .padding(horizontal=3.dp, vertical=4.dp),
+                        horizontalArrangement=Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
+                        verticalAlignment=Alignment.CenterVertically
                     ){
-                        StudioGlyph(key,Modifier.size(18.dp))
-                        Text(name,fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
-                        if(badge.isNotBlank()){
-                            Text(badge,fontSize=9.sp,fontWeight=FontWeight.Medium,color=if(alert) palette.error else palette.primary,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        StudioGlyph(key,Modifier.size(14.dp))
+                        Text(name,fontSize=11.sp,fontWeight=FontWeight.Bold,maxLines=1)
+                        if(badge.isNotBlank() && badge != "清零" && badge != "本月记账" && badge != "笔记"){
+                            Text(badge,fontSize=9.sp,fontWeight=FontWeight.SemiBold,color=if(alert) palette.error else palette.primary,maxLines=1,overflow=TextOverflow.Ellipsis)
                         }
                     }
                 }

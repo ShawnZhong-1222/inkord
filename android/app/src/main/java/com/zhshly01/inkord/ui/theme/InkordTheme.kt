@@ -6,7 +6,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -110,5 +113,139 @@ fun StudioGlyph(kind: String, modifier: Modifier = Modifier.size(24.dp)) {
             val c = when(v) { '1' -> ink; '2' -> Color(0xFFD39A51); '3' -> Color(0xFF7DAA75); else -> Color.Transparent }
             if (v != '0') drawRect(c,Offset(x*unit,y*unit),Size(unit,unit))
         } }
+    }
+}
+
+enum class AndroidPixelAvatar(
+    val id: String,
+    val label: String,
+    val bgHex: Long,
+    val rows: List<String>,
+    val palette: Map<Char, Long>
+) {
+    INK_CAT(
+        "ink_cat", "墨猫", 0xFF3B2E26,
+        listOf("01000010","01100110","01111110","11211211","11133111","01111110","00144100","01111110"),
+        mapOf('1' to 0xFF1B1512, '2' to 0xFFFBBF24, '3' to 0xFFF472B6, '4' to 0xFFE7D8C5)
+    ),
+    SHIBA(
+        "shiba", "柴犬", 0xFF4A3520,
+        listOf("01100110","01411410","11111111","12311321","12222221","12233221","01222210","00111100"),
+        mapOf('1' to 0xFFC97B36, '2' to 0xFFFFF3DC, '3' to 0xFF2B2016, '4' to 0xFFF4A261)
+    ),
+    PANDA(
+        "panda", "熊猫", 0xFF2C3A32,
+        listOf("01100110","11222211","12222221","12122121","12322321","01211210","00222200","01122110"),
+        mapOf('1' to 0xFF1C1917, '2' to 0xFFFAF7F2, '3' to 0xFFF472B6)
+    ),
+    FOX(
+        "fox", "赤狐", 0xFF4C291E,
+        listOf("11000011","14100141","11111111","11311311","12211221","01233210","00122100","01122110"),
+        mapOf('1' to 0xFFD95B26, '2' to 0xFFFFF4E0, '3' to 0xFF2B2016, '4' to 0xFFF59E47)
+    ),
+    FROG(
+        "frog", "青蛙", 0xFF243B2C,
+        listOf("01100110","12311321","11111111","11111111","14111141","11333311","01222210","00111100"),
+        mapOf('1' to 0xFF4CA65B, '2' to 0xFF9BE39E, '3' to 0xFF1C241D, '4' to 0xFFF472B6)
+    ),
+    BUNNY(
+        "bunny", "兔兔", 0xFF4A3644,
+        listOf("01200210","01200210","01111110","11311311","11122111","01111110","00111100","01111110"),
+        mapOf('1' to 0xFFFAF3E6, '2' to 0xFFF9A8D4, '3' to 0xFF2B2016)
+    ),
+    XIAOMO(
+        "xiaomo", "小墨", 0xFF3B2E26,
+        listOf("00111100","01111110","11222211","12433421","12222221","11111111","01000010","01000010"),
+        mapOf('1' to 0xFF2B2016, '2' to 0xFFD39A51, '3' to 0xFF7DAA75, '4' to 0xFF1C140D)
+    ),
+    INITIALS(
+        "initials", "首字", 0xFF855022,
+        emptyList(),
+        emptyMap()
+    );
+
+    companion object {
+        fun fromId(raw: String): AndroidPixelAvatar =
+            entries.firstOrNull { it.id == raw } ?: INK_CAT
+    }
+}
+
+@Composable
+fun PixelAvatarBox(
+    avatar: AndroidPixelAvatar,
+    initial: String = "墨",
+    modifier: Modifier = Modifier.size(34.dp),
+    borderColor: Color = MaterialTheme.colorScheme.outline
+) {
+    val bg = if (avatar == AndroidPixelAvatar.INITIALS) MaterialTheme.colorScheme.primary else Color(avatar.bgHex)
+    Box(
+        modifier = modifier
+            .clip(StudioPixel)
+            .background(bg)
+            .border(1.5.dp, borderColor, StudioPixel),
+        contentAlignment = Alignment.Center
+    ) {
+        if (avatar == AndroidPixelAvatar.INITIALS) {
+            Text(
+                initial.take(1).ifBlank { "墨" }.uppercase(),
+                color = MaterialTheme.colorScheme.onPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
+        } else {
+            Canvas(Modifier.fillMaxSize().padding(3.dp)) {
+                val u = minOf(size.width, size.height) / 8f
+                avatar.rows.forEachIndexed { y, row ->
+                    row.forEachIndexed { x, ch ->
+                        val hex = avatar.palette[ch]
+                        if (hex != null) {
+                            drawRect(Color(hex), Offset(x * u, y * u), Size(u + 0.6f, u + 0.6f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PixelAvatarPickerRow(
+    selected: AndroidPixelAvatar,
+    initial: String = "墨",
+    onSelect: (AndroidPixelAvatar) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        AndroidPixelAvatar.entries.forEach { item ->
+            val isSelected = item == selected
+            val scale by animateFloatAsState(
+                targetValue = if (isSelected) 1.07f else 1f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+                label = "avatarScale"
+            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                modifier = Modifier
+                    .scale(scale)
+                    .clickable { onSelect(item) }
+                    .padding(vertical = 2.dp)
+            ) {
+                PixelAvatarBox(
+                    avatar = item,
+                    initial = initial,
+                    modifier = Modifier.size(42.dp),
+                    borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                )
+                Text(
+                    item.label,
+                    fontSize = 10.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }

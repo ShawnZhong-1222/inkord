@@ -111,6 +111,12 @@ struct AccountCenterView: View {
                 StudioSegmented(selection: $authMode, choices: [(0, "登录"), (1, "注册账号"), (2, "忘记密码")])
             }
 
+            Section("我的像素头像") {
+                PixelAvatarPickerStrip(selected: engine.userAvatar, initial: "墨") { avatar in
+                    engine.setUserAvatar(avatar)
+                }
+            }
+
             if authMode == 0 {
                 Section("账号密码登录") {
                     TextField("用户名或绑定邮箱", text: $usernameInput)
@@ -267,11 +273,7 @@ struct AccountCenterView: View {
             // 1. User Profile Card
             Section {
                 HStack(spacing: 12) {
-                    Text(user.avatarInitial)
-                        .font(.title2.bold())
-                        .foregroundStyle(Color.studioFloor)
-                        .frame(width: 48, height: 48)
-                        .background(Color.primary, in: Circle())
+                    PixelAvatarView(avatar: engine.userAvatar, initial: user.avatarInitial, size: 50)
 
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
@@ -299,6 +301,16 @@ struct AccountCenterView: View {
                     .font(.caption.weight(.semibold))
                 }
                 .padding(.vertical, 4)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("更换像素头像")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    PixelAvatarPickerStrip(selected: engine.userAvatar, initial: user.avatarInitial) { avatar in
+                        engine.setUserAvatar(avatar)
+                    }
+                }
+                .padding(.vertical, 2)
             }
 
             // 2. Personal Cloud Backup Sync + Scheduled Auto Sync

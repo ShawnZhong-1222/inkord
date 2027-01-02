@@ -111,10 +111,31 @@ struct GlobalSettingsView: View {
                         }
                     }
                     .padding(.vertical, 2)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("工作室时段场景")
+                            .font(.subheadline)
+                        StudioSegmented(
+                            selection: Binding(get: { engine.studioTimeMode }, set: { engine.setStudioTimeMode($0) }),
+                            choices: InkordStudioTimeMode.allCases.map { ($0, $0.label) }
+                        )
+                    }
+                    .padding(.vertical, 2)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("我的像素头像")
+                            .font(.subheadline)
+                        PixelAvatarPickerStrip(
+                            selected: engine.userAvatar,
+                            initial: engine.hub.currentUser?.avatarInitial ?? "墨",
+                            onSelect: { engine.setUserAvatar($0) }
+                        )
+                    }
+                    .padding(.vertical, 2)
                 } header: {
                     Text("外观与主题")
                 } footer: {
-                    Text("深浅色与主题配色会立即同步到 iPhone 桌面所有墨序小组件。")
+                    Text("深浅色与主题配色会立即同步到 iPhone 桌面所有墨序小组件；工作室白天/黄昏/夜晚时段与像素头像均在此调整。")
                 }
 
                 // 1. Ledger Settings

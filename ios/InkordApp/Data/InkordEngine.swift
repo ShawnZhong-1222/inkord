@@ -242,6 +242,8 @@ final class InkordEngine: ObservableObject {
     @Published var newlyRotatedShortcutToken: String?
     @Published var appearanceMode: InkordAppearanceMode = InkordStore.loadAppearanceMode()
     @Published var themeStyle: InkordThemeStyle = InkordStore.loadThemeStyle()
+    @Published var studioTimeMode: InkordStudioTimeMode = InkordStore.loadStudioTimeMode()
+    @Published var userAvatar: InkordPixelAvatar = InkordStore.loadUserAvatar()
     // One workspace; a room is a local native panel, not a second launch mode.
     func openStudioPanel(_ panel: NativeTab, section: String? = nil) {
         switch panel {
@@ -344,6 +346,16 @@ final class InkordEngine: ObservableObject {
     func setThemeStyle(_ style: InkordThemeStyle) {
         themeStyle = style
         InkordStore.saveThemeStyle(style)
+    }
+
+    func setStudioTimeMode(_ mode: InkordStudioTimeMode) {
+        studioTimeMode = mode
+        InkordStore.saveStudioTimeMode(mode)
+    }
+
+    func setUserAvatar(_ avatar: InkordPixelAvatar) {
+        userAvatar = avatar
+        InkordStore.saveUserAvatar(avatar)
     }
 
     static func nextRecurringDueDate(from currentDue: String, repeatEveryDays: Int, referenceToday: String = InkordFmt.todayString()) -> String {

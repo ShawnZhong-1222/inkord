@@ -42,7 +42,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.zIndex
@@ -117,10 +119,10 @@ fun InkordAppRoot(repo: InkordRepository) {
                     val compactStage = !agentOpen && imeVisible
                     val targetStageHeight = when {
                         agentOpen -> 0.dp
-                        compactStage -> minOf(maxHeight * 0.30f, 152.dp)
-                        else -> minOf(maxHeight * 0.44f, 340.dp)
+                        compactStage -> minOf(maxHeight * 0.28f, 146.dp)
+                        else -> minOf(maxHeight * 0.50f, 410.dp)
                     }
-                    val stageHeight by animateDpAsState(targetValue = targetStageHeight, animationSpec = tween(180), label = "stageHeight")
+                    val stageHeight by animateDpAsState(targetValue = targetStageHeight, animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f), label = "stageHeight")
                     Column(Modifier.fillMaxSize().studioBrickPaper(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.outline)) {
                         Box(Modifier.fillMaxWidth().height(stageHeight)) {
                             PixelStudioScreen(
@@ -141,10 +143,12 @@ fun InkordAppRoot(repo: InkordRepository) {
                         key(panel) {
                             val active = repo.studioPanel == panel
                             val roomAlpha by animateFloatAsState(targetValue = if (active) 1f else 0f, animationSpec = tween(180), label = "roomAlpha")
-                            val roomOffset by animateDpAsState(targetValue = if (active) 0.dp else 20.dp, animationSpec = tween(180), label = "roomOffset")
+                            val roomOffset by animateDpAsState(targetValue = if (active) 0.dp else 18.dp, animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f), label = "roomOffset")
+                            val roomScale by animateFloatAsState(targetValue = if (active) 1f else 0.985f, animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f), label = "roomScale")
                             Box(
                                 Modifier.fillMaxSize()
                                     .zIndex(if (active) 1f else -1f)
+                                    .scale(roomScale)
                                     .offset(y = roomOffset)
                                     .alpha(roomAlpha)
                                     .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
@@ -315,22 +319,16 @@ private fun StudioRoomPanel(repo: InkordRepository, panel: InkTab) {
 
 @Composable
 internal fun AccountAvatarButton(repo: InkordRepository) {
+    val avatar = AndroidPixelAvatar.fromId(repo.userAvatarId)
+    val initial = repo.hubUser?.initial ?: "墨"
     IconButton(onClick = { repo.showAccountCenter = true }) {
-        val u = repo.hubUser
-        if (repo.isLoggedIn && u != null) {
-            Box(contentAlignment = Alignment.BottomEnd) {
-                Box(
-                    modifier = Modifier.size(28.dp).clip(StudioPixel).background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(u.initial, color = MaterialTheme.colorScheme.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
+        Box(contentAlignment = Alignment.BottomEnd) {
+            PixelAvatarBox(avatar = avatar, initial = initial, modifier = Modifier.size(30.dp))
+            if (repo.isLoggedIn) {
                 Box(
                     modifier = Modifier.size(9.dp).clip(StudioPixel).background(if (repo.isRealtimeConnected) Color(0xFF22C55E) else Color(0xFFF59E0B))
                 )
             }
-        } else {
-            Icon(Icons.Outlined.AccountCircle, contentDescription = "登录中心")
         }
     }
 }

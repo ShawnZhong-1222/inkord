@@ -109,6 +109,8 @@ struct PixelStudioNativeView: View {
         return [
             "userName": displayName,
             "userInitial": initial,
+            "userAvatarId": engine.userAvatar.rawValue,
+            "studioTimeMode": engine.studioTimeMode.rawValue,
             "selfUserId": hub.currentUser?.id ?? "",
             "online": hub.isRealtimeConnected,
             "isDark": colorScheme == .dark,

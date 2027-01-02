@@ -117,7 +117,7 @@ fun GlobalSettingsSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                 }
 
                 // 0.5 Appearance, Theme & Pixel Studio Landing
-                InkGroupCard(title = "外观与工作室主题", footer = "工作室是唯一首页；深浅色与主题配色同步到桌面墨序小组件。") {
+                InkGroupCard(title = "外观与工作室主题", footer = "工作室是唯一首页；深浅色与主题配色同步到桌面墨序小组件，时段场景与像素头像可随时切换。") {
                     InkSegmentedControl(
                         items = AndroidAppearanceMode.entries.map { it.label },
                         selectedIndex = AndroidAppearanceMode.entries.indexOf(repo.appearanceMode).coerceAtLeast(0),
@@ -154,6 +154,25 @@ fun GlobalSettingsSheet(repo: InkordRepository, onDismiss: () -> Unit) {
                             }
                         }
                     }
+                    Text("工作室时段场景", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val timeKeys = listOf("auto", "day", "sunset", "night")
+                    InkSegmentedControl(
+                        items = listOf("自动", "白天", "黄昏", "夜晚"),
+                        selectedIndex = timeKeys.indexOf(repo.studioTimeMode).coerceAtLeast(0),
+                        onSelect = { idx ->
+                            repo.studioTimeMode = timeKeys[idx]
+                            repo.saveAppearancePrefs()
+                        }
+                    )
+                    Text("我的像素头像", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    PixelAvatarPickerRow(
+                        selected = AndroidPixelAvatar.fromId(repo.userAvatarId),
+                        initial = repo.hubUser?.initial ?: "墨",
+                        onSelect = { av ->
+                            repo.userAvatarId = av.id
+                            repo.saveAppearancePrefs()
+                        }
+                    )
                 }
 
                 // 1. Ledger Settings

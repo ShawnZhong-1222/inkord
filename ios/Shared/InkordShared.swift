@@ -206,11 +206,167 @@ struct StudioSegmented<Value: Hashable>: View {
         }.padding(3).background(Color.studioInset)
     }
 }
+enum InkordStudioTimeMode: String, CaseIterable, Identifiable, Codable {
+    case auto
+    case day
+    case sunset
+    case night
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .auto: return "自动"
+        case .day: return "白天"
+        case .sunset: return "黄昏"
+        case .night: return "夜晚"
+        }
+    }
+}
+
+enum InkordPixelAvatar: String, CaseIterable, Identifiable, Codable {
+    case ink_cat
+    case shiba
+    case panda
+    case fox
+    case frog
+    case bunny
+    case xiaomo
+    case initials
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .ink_cat: return "墨猫"
+        case .shiba: return "柴犬"
+        case .panda: return "熊猫"
+        case .fox: return "赤狐"
+        case .frog: return "青蛙"
+        case .bunny: return "兔兔"
+        case .xiaomo: return "小墨"
+        case .initials: return "首字"
+        }
+    }
+
+    var bgColor: Color {
+        switch self {
+        case .ink_cat: return StudioPalette.color(0x3B2E26)
+        case .shiba: return StudioPalette.color(0x4A3520)
+        case .panda: return StudioPalette.color(0x2C3A32)
+        case .fox: return StudioPalette.color(0x4C291E)
+        case .frog: return StudioPalette.color(0x243B2C)
+        case .bunny: return StudioPalette.color(0x4A3644)
+        case .xiaomo: return StudioPalette.color(0x3B2E26)
+        case .initials: return .studioAccent
+        }
+    }
+
+    var rows: [String] {
+        switch self {
+        case .ink_cat: return ["01000010","01100110","01111110","11211211","11133111","01111110","00144100","01111110"]
+        case .shiba: return ["01100110","01411410","11111111","12311321","12222221","12233221","01222210","00111100"]
+        case .panda: return ["01100110","11222211","12222221","12122121","12322321","01211210","00222200","01122110"]
+        case .fox: return ["11000011","14100141","11111111","11311311","12211221","01233210","00122100","01122110"]
+        case .frog: return ["01100110","12311321","11111111","11111111","14111141","11333311","01222210","00111100"]
+        case .bunny: return ["01200210","01200210","01111110","11311311","11122111","01111110","00111100","01111110"]
+        case .xiaomo: return ["00111100","01111110","11222211","12433421","12222221","11111111","01000010","01000010"]
+        case .initials: return []
+        }
+    }
+
+    var palette: [Character: Color] {
+        switch self {
+        case .ink_cat: return ["1": StudioPalette.color(0x1B1512), "2": StudioPalette.color(0xFBBF24), "3": StudioPalette.color(0xF472B6), "4": StudioPalette.color(0xE7D8C5)]
+        case .shiba: return ["1": StudioPalette.color(0xC97B36), "2": StudioPalette.color(0xFFF3DC), "3": StudioPalette.color(0x2B2016), "4": StudioPalette.color(0xF4A261)]
+        case .panda: return ["1": StudioPalette.color(0x1C1917), "2": StudioPalette.color(0xFAF7F2), "3": StudioPalette.color(0xF472B6)]
+        case .fox: return ["1": StudioPalette.color(0xD95B26), "2": StudioPalette.color(0xFFF4E0), "3": StudioPalette.color(0x2B2016), "4": StudioPalette.color(0xF59E47)]
+        case .frog: return ["1": StudioPalette.color(0x4CA65B), "2": StudioPalette.color(0x9BE39E), "3": StudioPalette.color(0x1C241D), "4": StudioPalette.color(0xF472B6)]
+        case .bunny: return ["1": StudioPalette.color(0xFAF3E6), "2": StudioPalette.color(0xF9A8D4), "3": StudioPalette.color(0x2B2016)]
+        case .xiaomo: return ["1": StudioPalette.color(0x2B2016), "2": StudioPalette.color(0xD39A51), "3": StudioPalette.color(0x7DAA75), "4": StudioPalette.color(0x1C140D)]
+        case .initials: return [:]
+        }
+    }
+}
+
+struct PixelAvatarView: View {
+    let avatar: InkordPixelAvatar
+    var initial: String = "墨"
+    var size: CGFloat = 44
+
+    var body: some View {
+        ZStack {
+            avatar.bgColor
+            if avatar == .initials {
+                Text(String(initial.prefix(1)).uppercased())
+                    .font(.system(size: size * 0.44, weight: .bold))
+                    .foregroundStyle(Color.studioFloor)
+            } else {
+                Canvas { context, canvasSize in
+                    let pad = canvasSize.width * 0.1
+                    let u = (min(canvasSize.width, canvasSize.height) - pad * 2) / 8
+                    let pal = avatar.palette
+                    for (y, row) in avatar.rows.enumerated() {
+                        for (x, ch) in row.enumerated() {
+                            if let c = pal[ch] {
+                                context.fill(
+                                    Path(CGRect(x: pad + CGFloat(x) * u, y: pad + CGFloat(y) * u, width: ceil(u), height: ceil(u))),
+                                    with: .color(c)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(StudioPixelShape())
+        .overlay(StudioPixelShape().stroke(Color.studioEdge, lineWidth: 2))
+    }
+}
+
+struct PixelAvatarPickerStrip: View {
+    let selected: InkordPixelAvatar
+    var initial: String = "墨"
+    let onSelect: (InkordPixelAvatar) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(InkordPixelAvatar.allCases) { item in
+                    let isSelected = item == selected
+                    Button {
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.75)) {
+                            onSelect(item)
+                        }
+                    } label: {
+                        VStack(spacing: 4) {
+                            PixelAvatarView(avatar: item, initial: initial, size: 42)
+                                .overlay(
+                                    StudioPixelShape()
+                                        .stroke(isSelected ? Color.studioAccent : Color.clear, lineWidth: isSelected ? 2.5 : 0)
+                                )
+                                .scaleEffect(isSelected ? 1.06 : 1.0)
+                            Text(item.label)
+                                .font(.caption2.weight(isSelected ? .bold : .medium))
+                                .foregroundStyle(isSelected ? Color.studioAccent : Color.studioMuted)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+    }
+}
+
 struct StudioOutlineButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.foregroundStyle(Color.studioInk)
             .padding(.horizontal,10).padding(.vertical,7).frame(minHeight: 44)
             .studioTile(configuration.isPressed ? .studioInset : .studioPanel)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.74), value: configuration.isPressed)
     }
 }
 enum InkordConfig {
@@ -656,6 +812,26 @@ enum InkordStore {
 
     private static let appearanceKey = "inkord.v5.appearanceMode"
     private static let themeKey = "inkord.v5.themeStyle"
+    private static let studioTimeModeKey = "inkord.v6.studioTimeMode"
+    private static let userAvatarKey = "inkord.v6.userAvatar"
+
+    static func saveStudioTimeMode(_ mode: InkordStudioTimeMode) {
+        UserDefaults.standard.set(mode.rawValue, forKey: studioTimeModeKey)
+    }
+
+    static func loadStudioTimeMode() -> InkordStudioTimeMode {
+        let raw = UserDefaults.standard.string(forKey: studioTimeModeKey) ?? InkordStudioTimeMode.auto.rawValue
+        return InkordStudioTimeMode(rawValue: raw) ?? .auto
+    }
+
+    static func saveUserAvatar(_ avatar: InkordPixelAvatar) {
+        UserDefaults.standard.set(avatar.rawValue, forKey: userAvatarKey)
+    }
+
+    static func loadUserAvatar() -> InkordPixelAvatar {
+        let raw = UserDefaults.standard.string(forKey: userAvatarKey) ?? InkordPixelAvatar.ink_cat.rawValue
+        return InkordPixelAvatar(rawValue: raw) ?? .ink_cat
+    }
 
     static func saveAppearanceMode(_ mode: InkordAppearanceMode) {
         UserDefaults.standard.set(mode.rawValue, forKey: appearanceKey)

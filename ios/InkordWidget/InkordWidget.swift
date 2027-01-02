@@ -79,36 +79,11 @@ private struct InkPalette {
     }
 }
 
-// Static pixel corner trim; preserves widget clipping and lock-screen behavior.
+// Clean wooden pixel brick backdrop without colored corner trims.
 private struct PixelWidgetPaper: View {
     let palette: InkPalette
     var body: some View {
-        ZStack {
-            StudioBrickPaper(paper: palette.paper, edge: StudioPalette.edge(palette.scheme), framed: true)
-            VStack {
-                HStack {
-                    pixelCorner
-                    Spacer()
-                    pixelCorner.rotationEffect(.degrees(90))
-                }
-                Spacer()
-                HStack {
-                    pixelCorner.rotationEffect(.degrees(270))
-                    Spacer()
-                    pixelCorner.rotationEffect(.degrees(180))
-                }
-            }
-            .padding(4)
-            .accessibilityHidden(true)
-        }
-    }
-    private var pixelCorner: some View {
-        ZStack(alignment: .topLeading) {
-            Rectangle().fill(palette.accent).frame(width: 15, height: 3)
-            Rectangle().fill(palette.accent).frame(width: 3, height: 15)
-            Rectangle().fill(palette.accent.opacity(0.65)).frame(width: 3, height: 3).offset(x: 6, y: 6)
-        }
-        .frame(width: 15, height: 15, alignment: .topLeading)
+        StudioBrickPaper(paper: palette.paper, edge: StudioPalette.edge(palette.scheme), framed: true)
     }
 }
 

@@ -75,6 +75,8 @@ struct InkPrimaryButtonStyle: ButtonStyle {
                 (destructive ? Color.red : Color.studioAccent).opacity(configuration.isPressed ? 0.78 : 1.0),
                 in: StudioPixelShape()
             )
+            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.74), value: configuration.isPressed)
     }
 }
 
@@ -101,7 +103,7 @@ struct InkordMainView: View {
                 let compactStage = !expanded && isKeyboardVisible
                 let stageHeight: CGFloat = expanded
                     ? 0
-                    : (compactStage ? min(geometry.size.height * 0.32, 165) : min(geometry.size.height * 0.44, 345))
+                    : (compactStage ? min(geometry.size.height * 0.28, 152) : min(geometry.size.height * 0.50, 410))
                 VStack(spacing: 0) {
                     PixelStudioNativeView(
                         engine: engine,
@@ -131,7 +133,8 @@ struct InkordMainView: View {
                     let isActive = engine.studioPanel == panel
                     StudioRoomView(panel: panel, engine: engine, agent: agent)
                         .opacity(isActive ? 1 : 0)
-                        .offset(y: (!reduceMotion && !isActive) ? 24 : 0)
+                        .scaleEffect((!reduceMotion && !isActive) ? 0.985 : 1.0)
+                        .offset(y: (!reduceMotion && !isActive) ? 18 : 0)
                         .allowsHitTesting(isActive)
                         .accessibilityHidden(!isActive)
                         .zIndex(isActive ? 1 : -1)
@@ -151,9 +154,9 @@ struct InkordMainView: View {
                     .zIndex(2)
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: engine.toastMessage)
-        .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.88), value: engine.studioPanel)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.20), value: isKeyboardVisible)
+        .animation(.spring(response: 0.28, dampingFraction: 0.85), value: engine.toastMessage)
+        .animation(reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.86), value: engine.studioPanel)
+        .animation(reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.88), value: isKeyboardVisible)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             isKeyboardVisible = true
         }

@@ -80,11 +80,6 @@ internal object InkWidgetStyle {
         paint.alpha = 255; paint.color = edge
         canvas.drawRect(5f,2f,379f,5f,paint); canvas.drawRect(5f,219f,379f,222f,paint)
         canvas.drawRect(2f,5f,5f,219f,paint); canvas.drawRect(379f,5f,382f,219f,paint)
-        paint.color = p.accentColor
-        for (x in listOf(6f,366f)) for (y in listOf(6f,206f)) {
-            canvas.drawRect(x,y,x+12,y+3,paint); canvas.drawRect(x,y,x+3,y+12,paint)
-            canvas.drawRect(x+6,y+6,x+9,y+9,paint)
-        }
         views.setImageViewBitmap(R.id.widgetPixelBackdrop,b)
     }
 

@@ -227,6 +227,8 @@ class InkordRepository(val appContext: Context) {
     // Appearance & Theme (Synced to App + Home Screen Widget)
     var appearanceMode by mutableStateOf(AndroidAppearanceMode.fromKey(prefs.getString("appearance_mode", "system") ?: "system"))
     var themeStyle by mutableStateOf(AndroidThemeStyle.fromKey(prefs.getString("theme_style", "ink") ?: "ink"))
+    var studioTimeMode by mutableStateOf(prefs.getString("studio_time_mode", "auto") ?: "auto")
+    var userAvatarId by mutableStateOf(prefs.getString("user_avatar_id", "ink_cat") ?: "ink_cat")
 
     // Scheduled Auto Cloud Sync
     var autoCloudSyncEnabled by mutableStateOf(prefs.getBoolean("hub_auto_sync_enabled", false))
@@ -391,6 +393,8 @@ class InkordRepository(val appContext: Context) {
         prefs.edit()
             .putString("appearance_mode", appearanceMode.key)
             .putString("theme_style", themeStyle.key)
+            .putString("studio_time_mode", studioTimeMode)
+            .putString("user_avatar_id", userAvatarId)
             .apply()
         runCatching { InkordWidgetProvider.updateAll(appContext) }
         runCatching { InkordCalendarWidgetProvider.updateAll(appContext) }
