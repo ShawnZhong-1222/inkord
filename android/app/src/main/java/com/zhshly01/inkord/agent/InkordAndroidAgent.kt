@@ -122,8 +122,16 @@ object InkordAndroidAgent {
             put("note", prop("string", "可选备注说明"))
             put("imageUrl", prop("string", "可选 HTTPS 图片链接"))
         }, listOf("title")))
-        put(tool("memory_save", "当用户明确表达长期偏好或习惯（如默认账户、饮食禁忌、查手册风格）时，自动写入本机长期记忆卡，跨新对话生效", JSONObject().put("category", prop("string", "偏好|记账|饮食|习惯|备忘")).put("content", prop("string", "一句话偏好描述")), listOf("content")))
+        put(tool("memory_save", "当用户明确表达长期偏好、档案、项目、人际或规则时，写入 L3 长期记忆档案（可用 replaces 覆盖旧冲突偏好）", JSONObject().apply {
+            put("category", prop("string", "档案|偏好|项目|人际|规则|记账|饮食|习惯|备忘"))
+            put("content", prop("string", "一句话长期记忆描述"))
+            put("replaces", prop("string", "可选，若覆盖旧偏好，填旧记忆中的关键词"))
+        }, listOf("content")))
         put(tool("memory_delete", "按关键词或 ID 删除已失效的长期记忆", JSONObject().put("keyword", prop("string", "关键词或 ID")), listOf("keyword")))
+        put(tool("memory_recall", "按关键词深度回忆历史对话片段、L2 话题纪要卡与 L3 长期档案（当用户提及“之前/上周/以前聊过”的内容时务必调用）", JSONObject().apply {
+            put("query", prop("string", "要回忆的主题、项目、人名或关键词"))
+            put("limit", prop("integer", "可选，返回条数上限 1~10，默认 5"))
+        }, listOf("query")))
         // Open Minis Alignment Tools (Skills, JS Browser, Native OS Bridges + Dynamic MCP)
         put(tool("skill_list", "列出墨序本机已安装的所有 SKILL.md 技能包及其启用状态", JSONObject()))
         put(tool("skill_read", "读取指定 SKILL.md 技能包的完整指令正文", JSONObject().put("nameOrId", prop("string", "技能名称或 ID")), listOf("nameOrId")))
@@ -184,16 +192,108 @@ object InkordAndroidAgent {
             }
             withContext(Dispatchers.Main) {
                 repo.updateActiveCompaction(summary, split)
-                repo.showToast(if (manual) "已将前 $split 条对话压缩为摘要" else "上下文超过 80%，已自动压缩早期对话")
+                val topic = slice.firstOrNull { it.role == "user" }?.text?.replace("\n", " ")?.take(16)?.ifBlank { "对话纪要" } ?: "对话纪要"
+                repo.addEpisode(AgentEpisodeCard(day = InkFmt.todayString(), topic = topic, summary = summary.take(360)))
+                repo.showToast(if (manual) "已将前 $split 条对话压缩并存入情景纪要" else "上下文超过 70%，已自动归档至情景纪要")
             }
         } finally {
             if (manual && !wasRunning) { repo.aiRunning = false; repo.aiStatus = "" }
         }
     }
 
+    suspend fun archiveSliceIntoEpisode(repo: InkordRepository, slice: List<AiChatMsg>) {
+        if (slice.size < 2) return
+        val fallbackTopic = slice.firstOrNull { it.role == "user" }?.text?.replace("\n", " ")?.take(16)?.ifBlank { "日常对话" } ?: "日常对话"
+        val transcript = slice.takeLast(16).joinToString("\n") { m ->
+            "${if (m.role == "user") "用户" else "小墨"}：${m.text.take(400)}"
+        }
+        val apiKey = repo.aiApiKey.trim()
+        if (apiKey.isNotEmpty()) {
+            val endpoint = if (repo.aiProvider == AiProviderMode.CUSTOM) repo.aiCustomUrl.trim() else repo.aiProvider.endpoint
+            val model = repo.aiModel.trim().ifBlank { repo.aiProvider.defaultModel }
+            val payload = JSONObject().apply {
+                put("model", model)
+                put("messages", JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", "请将这段对话提炼为 JSON 对象（仅输出合法 JSON，不要 markdown 代码块）：{\"topic\":\"不超过14字主题\",\"summary\":\"不超过120字核心摘要\",\"decisions\":[\"最多3条结论或决定\"],\"openTodos\":[\"最多3条未完事项\"]}"))
+                    .put(JSONObject().put("role", "user").put("content", transcript.take(8000))))
+            }
+            val res = runCatching { InkordNetwork.request(endpoint, "POST", mapOf("Authorization" to "Bearer $apiKey"), payload.toString(), 25000) }.getOrNull()
+            if (res?.code == 200) {
+                val raw = res.json()?.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content", "").orEmpty()
+                val clean = splitThink(raw).second
+                val s = clean.indexOf('{'); val e = clean.lastIndexOf('}')
+                if (s >= 0 && e > s) {
+                    val obj = runCatching { JSONObject(clean.substring(s, e + 1)) }.getOrNull()
+                    val summary = obj?.optString("summary", "").orEmpty().trim()
+                    if (summary.isNotEmpty()) {
+                        val topic = obj?.optString("topic", "").orEmpty().trim().ifBlank { fallbackTopic }
+                        val dec = mutableListOf<String>()
+                        obj?.optJSONArray("decisions")?.let { a -> for (i in 0 until minOf(3, a.length())) a.optString(i).takeIf { it.isNotBlank() }?.let { dec.add(it) } }
+                        val td = mutableListOf<String>()
+                        obj?.optJSONArray("openTodos")?.let { a -> for (i in 0 until minOf(3, a.length())) a.optString(i).takeIf { it.isNotBlank() }?.let { td.add(it) } }
+                        withContext(Dispatchers.Main) {
+                            repo.addEpisode(AgentEpisodeCard(day = InkFmt.todayString(), topic = topic, summary = summary.take(240), decisions = dec, openTodos = td))
+                        }
+                        return
+                    }
+                }
+            }
+        }
+        val fallbackSummary = slice.take(4).joinToString("；") { "${if (it.role == "user") "问" else "答"}：${it.text.replace("\n", " ").take(56)}" }
+        withContext(Dispatchers.Main) {
+            repo.addEpisode(AgentEpisodeCard(day = InkFmt.todayString(), topic = fallbackTopic, summary = fallbackSummary.take(240)))
+        }
+    }
+
+    private suspend fun extractMemoriesInBackground(repo: InkordRepository, userText: String, assistantText: String, msgId: String) {
+        val cleanUser = userText.trim()
+        if (cleanUser.length < 8 || cleanUser.startsWith("/")) return
+        val apiKey = repo.aiApiKey.trim()
+        if (apiKey.isEmpty()) return
+        val endpoint = if (repo.aiProvider == AiProviderMode.CUSTOM) repo.aiCustomUrl.trim() else repo.aiProvider.endpoint
+        val model = repo.aiModel.trim().ifBlank { repo.aiProvider.defaultModel }
+        val sys = "你是私人助理的后台记忆抽取器。仅当用户明确透露了长期有效的个人档案、偏好、正在推进的项目、重要人际信息或明确工作规则时，提取 0~2 条极简记忆。临时寒暄、一次性查询、单次任务指令必须返回空数组 []。严格只输出 JSON 数组：[{\"category\":\"档案|偏好|项目|人际|规则\",\"content\":\"一句话事实\",\"replaces\":\"可选旧偏好关键词\"}]"
+        val payload = JSONObject().apply {
+            put("model", model)
+            put("temperature", 0.1)
+            put("messages", JSONArray()
+                .put(JSONObject().put("role", "system").put("content", sys))
+                .put(JSONObject().put("role", "user").put("content", "用户：${cleanUser.take(1200)}\n小墨：${assistantText.take(800)}")))
+        }
+        val res = runCatching { InkordNetwork.request(endpoint, "POST", mapOf("Authorization" to "Bearer $apiKey"), payload.toString(), 22000) }.getOrNull() ?: return
+        if (res.code != 200) return
+        val raw = res.json()?.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content", "").orEmpty()
+        val clean = splitThink(raw).second
+        val s = clean.indexOf('['); val e = clean.lastIndexOf(']')
+        if (s < 0 || e <= s) return
+        val arr = runCatching { JSONArray(clean.substring(s, e + 1)) }.getOrNull() ?: return
+        val learned = mutableListOf<String>()
+        withContext(Dispatchers.Main) {
+            for (i in 0 until minOf(2, arr.length())) {
+                val o = arr.optJSONObject(i) ?: continue
+                val content = o.optString("content", "").trim()
+                if (content.length < 4) continue
+                val cat = o.optString("category", "偏好").trim().ifBlank { "偏好" }
+                val rep = o.optString("replaces", "").trim().takeIf { it.isNotEmpty() }
+                repo.upsertMemory(category = cat, content = content, source = "auto", replaces = rep)?.let { saved ->
+                    learned.add("[${saved.category}] ${saved.content.take(28)}")
+                }
+            }
+            if (learned.isNotEmpty()) repo.attachLearnedMemories(msgId, learned)
+        }
+    }
+
     suspend fun send(repo: InkordRepository, rawInput: String, attachedImageBase64: String? = null) {
         val text = rawInput.trim()
         if ((text.isEmpty() && attachedImageBase64 == null) || repo.aiRunning) return
+
+        if (attachedImageBase64 == null && text.lowercase() == "/new") {
+            val unarchived = repo.startNewTopic()
+            if (unarchived.size >= 2) {
+                withContext(Dispatchers.IO) { runCatching { archiveSliceIntoEpisode(repo, unarchived) } }
+            }
+            return
+        }
 
         if (attachedImageBase64 == null && text.lowercase() == "/compact") {
             compactConversation(repo, manual = true)
@@ -236,15 +336,15 @@ object InkordAndroidAgent {
         try {
             val endpoint = if (repo.aiProvider == AiProviderMode.CUSTOM) repo.aiCustomUrl.trim() else repo.aiProvider.endpoint
             val model = repo.aiModel.trim().ifBlank { repo.aiProvider.defaultModel }
-            val sysPrompt = buildSystemPrompt(repo, level)
+            val sysPrompt = buildSystemPrompt(repo, level, prompt)
             val usageBefore = AndroidContextBudget.estimateConversation(sysPrompt.length, repo.activeConversation, model, repo.aiProvider)
-            if (usageBefore.ratio >= 0.80f && repo.activeConversation.messages.size >= 8) {
+            if (usageBefore.ratio >= 0.70f && repo.activeConversation.messages.size >= 8) {
                 compactConversation(repo, manual = false)
             }
             val convNow = repo.activeConversation
             val supportsVision = repo.aiProvider == AiProviderMode.GEMINI || (repo.aiProvider == AiProviderMode.CUSTOM && !model.lowercase().contains("deepseek"))
             val startIdx = minOf(convNow.messages.size, maxOf(0, convNow.compactedBeforeCount))
-            val history = convNow.messages.drop(startIdx).takeLast(18)
+            val history = convNow.messages.drop(startIdx).filter { !it.isTopicDivider }.takeLast(18)
             val messages = JSONArray().apply {
                 put(JSONObject().put("role", "system").put("content", sysPrompt))
                 if (convNow.compactedSummary.isNotBlank()) {
@@ -294,13 +394,17 @@ object InkordAndroidAgent {
                 val toolCalls = msgObj.optJSONArray("tool_calls")
                 if (toolCalls == null || toolCalls.length() == 0) {
                     val finalAns = cleanAnswer.ifBlank { "已完成操作。" }
-                    repo.appendChatMsg(AiChatMsg(
+                    val assistantMsg = AiChatMsg(
                         role = "assistant",
                         text = finalAns,
                         reasoning = if (repo.showThinkingCard) reasoningAcc.toString() else "",
                         traces = traces.toList()
-                    ))
+                    )
+                    repo.appendChatMsg(assistantMsg)
                     AndroidPixelStudioBus.emit(JSONObject().put("type", "agent_stream").put("text", finalAns.take(8000)).put("done", true))
+                    CoroutineScope(Dispatchers.IO).launch {
+                        runCatching { extractMemoriesInBackground(repo, prompt, finalAns, assistantMsg.id) }
+                    }
                     return
                 }
 
@@ -835,16 +939,49 @@ object InkordAndroidAgent {
                     true to JSONObject().put("ok", true).put("id", saved.id).put("title", saved.title).put("folder", saved.folder).toString()
                 }
                 "memory_save" -> {
-                    val saved = repo.upsertMemory(args.optString("category", "偏好"), args.optString("content", ""))
+                    val saved = repo.upsertMemory(
+                        category = args.optString("category", "偏好"),
+                        content = args.optString("content", ""),
+                        source = "tool",
+                        replaces = args.optString("replaces", "").takeIf { it.isNotBlank() }
+                    )
                     if (saved != null) {
-                        repo.showToast("已记住偏好：${saved.content.take(24)}")
-                        true to JSONObject().put("ok", true).put("id", saved.id).toString()
+                        repo.showToast("已记住：${saved.content.take(24)}")
+                        true to JSONObject().put("ok", true).put("id", saved.id).put("category", saved.category).toString()
                     } else false to """{"error":"记忆内容不能为空"}"""
                 }
                 "memory_delete" -> {
                     val n = repo.deleteMemoryMatching(args.optString("keyword", ""))
                     if (n > 0) repo.showToast("已清理 $n 条长期记忆")
                     true to JSONObject().put("ok", true).put("removed", n).toString()
+                }
+                "memory_recall" -> {
+                    val q = args.optString("query", "").trim()
+                    val lim = args.optInt("limit", 5).coerceIn(1, 10)
+                    val epArr = JSONArray().apply {
+                        repo.recallEpisodes(q, lim).forEach { ep ->
+                            put(JSONObject().put("day", ep.day).put("topic", ep.topic).put("summary", ep.summary)
+                                .put("decisions", JSONArray(ep.decisions)).put("openTodos", JSONArray(ep.openTodos)))
+                        }
+                    }
+                    val memArr = JSONArray().apply {
+                        repo.searchMemories(q, lim).forEach { m ->
+                            put(JSONObject().put("id", m.id).put("category", m.category).put("content", m.content).put("pinned", m.pinned))
+                        }
+                    }
+                    val toks = AndroidMemoryScorer.tokens(q)
+                    val histArr = JSONArray().apply {
+                        repo.activeConversation.messages
+                            .filter { !it.isTopicDivider && it.text.isNotBlank() }
+                            .map { it to AndroidMemoryScorer.score(toks, it.text) }
+                            .filter { it.second > 0 }
+                            .sortedWith(compareByDescending<Pair<AiChatMsg, Int>> { it.second }.thenByDescending { it.first.createdAt })
+                            .take(lim)
+                            .forEach { (m, _) ->
+                                put(JSONObject().put("day", InkFmt.todayString(java.util.Date(m.createdAt))).put("role", m.role).put("snippet", m.text.take(260)))
+                            }
+                    }
+                    true to JSONObject().put("ok", true).put("query", q).put("episodes", epArr).put("memories", memArr).put("historySnippets", histArr).toString()
                 }
                 "skill_list" -> {
                     val arr = JSONArray()
@@ -917,7 +1054,7 @@ object InkordAndroidAgent {
         return arr
     }
 
-    private fun buildSystemPrompt(repo: InkordRepository, level: ThinkingLevel): String {
+    private fun buildSystemPrompt(repo: InkordRepository, level: ThinkingLevel, query: String = ""): String {
         val rigor = when (level) {
             ThinkingLevel.OFF -> "保持回复简洁直接。"
             ThinkingLevel.LOW -> "回复前快速核对本地工具数据。"
@@ -929,8 +1066,9 @@ object InkordAndroidAgent {
         val skillBlock = AndroidSkillStore.promptInjectionBlock()
         val mcpCount = AndroidMCPClientManager.allEnabledTools().size
         val mcpNote = if (mcpCount > 0) "\n已连接 $mcpCount 个外部 MCP 工具（名称以 mcp__ 开头）可直接调用。" else ""
-        val memBlock = repo.memoryPromptBlock()
-        return "你是「墨序 AI」，当前日期 ${InkFmt.todayString()}。你可直接联动本机记账、循环提醒（reminder_add 支持 repeatEveryDays 每N天循环）、日历行事历导入与查询（calendar_import_batch 可将公司放假/调班/行程批量导入日历与月历小组件，calendar_list_marks 可查询已导入行事历）、全格式知识库、小厨房（kitchen_list / kitchen_upsert_dish / kitchen_delete_dish / kitchen_add_grocery）、图片操作工具（image_inspect_attached / image_attach_to_kitchen / image_save_to_wiki）、SKILL.md 技能包（skill_list/skill_read/skill_save/skill_toggle）、内置 JS 渲染浏览器（browser_visit）、剪贴板与设备状态（clipboard_read/clipboard_write/device_status/shortcut_run）与联网搜索/网页抓取。$mcpNote 即使当前是纯文本模型，用户附带图片后也可直接传 useAttachedPhoto=true 或调用 image_attach_to_kitchen 设为小厨房封面图，或调用 image_save_to_wiki 存入知识库！\n${AndroidKitchenRecipeTemplate.promptRuleBlock}\n当用户明确表达长期偏好时主动调用 memory_save 记录。$rigor 如当前模型非原生推理流，可在回答前用 <think>...</think> 简述思考步骤。$memBlock$skillBlock$extra"
+        val memBlock = repo.memoryPromptBlock(query)
+        val epBlock = repo.recentEpisodesPromptBlock(3)
+        return "你是「墨序 AI」，当前日期 ${InkFmt.todayString()}。你运行在「单一无限主对话流」与三层记忆系统上：遇到用户提及“之前/上周/以前聊过”的方案或数据，主动调用 memory_recall(query) 回溯历史纪要与消息片段。你可直接联动本机记账、循环提醒（reminder_add 支持 repeatEveryDays 每N天循环）、日历行事历导入与查询（calendar_import_batch 可将公司放假/调班/行程批量导入日历与月历小组件，calendar_list_marks 可查询已导入行事历）、全格式知识库、小厨房（kitchen_list / kitchen_upsert_dish / kitchen_delete_dish / kitchen_add_grocery）、图片操作工具（image_inspect_attached / image_attach_to_kitchen / image_save_to_wiki）、SKILL.md 技能包（skill_list/skill_read/skill_save/skill_toggle）、内置 JS 渲染浏览器（browser_visit）、剪贴板与设备状态（clipboard_read/clipboard_write/device_status/shortcut_run）与联网搜索/网页抓取。$mcpNote 即使当前是纯文本模型，用户附带图片后也可直接传 useAttachedPhoto=true 或调用 image_attach_to_kitchen 设为小厨房封面图，或调用 image_save_to_wiki 存入知识库！\n${AndroidKitchenRecipeTemplate.promptRuleBlock}\n当用户明确表达长期偏好或规则时主动调用 memory_save 记录。$rigor 如当前模型非原生推理流，可在回答前用 <think>...</think> 简述思考步骤。$memBlock$epBlock$skillBlock$extra"
     }
 
     private fun splitThink(raw: String): Pair<String, String> {

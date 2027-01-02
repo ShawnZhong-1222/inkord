@@ -384,7 +384,12 @@ data class KitchenWish(
     }
 }
 
-data class AiToolTrace(val name: String, val summary: String, val ok: Boolean)
+data class AiToolTrace(val name: String, val summary: String, val ok: Boolean) {
+    fun toJson(): JSONObject = JSONObject().put("name", name).put("summary", summary).put("ok", ok)
+    companion object {
+        fun fromJson(o: JSONObject) = AiToolTrace(o.optString("name"), o.optString("summary"), o.optBoolean("ok", true))
+    }
+}
 
 data class AiChatMsg(
     val id: String = UUID.randomUUID().toString(),
@@ -393,19 +398,75 @@ data class AiChatMsg(
     val reasoning: String = "",
     val traces: List<AiToolTrace> = emptyList(),
     val attachmentNote: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
-)
+    val createdAt: Long = System.currentTimeMillis(),
+    val learnedMemories: List<String> = emptyList()
+) {
+    val isTopicDivider: Boolean get() = role == "divider"
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id); put("role", role); put("text", text); put("reasoning", reasoning)
+        put("traces", JSONArray().apply { traces.forEach { put(it.toJson()) } })
+        if (!attachmentNote.isNullOrBlank()) put("attachmentNote", attachmentNote)
+        put("createdAt", createdAt)
+        if (learnedMemories.isNotEmpty()) put("learnedMemories", JSONArray(learnedMemories))
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): AiChatMsg {
+            val tr = mutableListOf<AiToolTrace>()
+            o.optJSONArray("traces")?.let { arr -> for (i in 0 until arr.length()) tr.add(AiToolTrace.fromJson(arr.getJSONObject(i))) }
+            val lm = mutableListOf<String>()
+            o.optJSONArray("learnedMemories")?.let { arr -> for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let { lm.add(it) } }
+            return AiChatMsg(
+                id = o.optString("id", UUID.randomUUID().toString()),
+                role = o.optString("role", "assistant"),
+                text = o.optString("text", ""),
+                reasoning = o.optString("reasoning", ""),
+                traces = tr,
+                attachmentNote = o.optString("attachmentNote").takeIf { it.isNotBlank() },
+                createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                learnedMemories = lm
+            )
+        }
+    }
+}
 
 data class AiConversation(
-    val id: String = UUID.randomUUID().toString(),
-    val title: String = "新对话",
+    val id: String = "main_stream",
+    val title: String = "小墨主线",
     val thinkingLevel: ThinkingLevel = ThinkingLevel.MEDIUM,
     val messages: List<AiChatMsg> = emptyList(),
     val compactedSummary: String = "",
     val compactedBeforeCount: Int = 0,
     val lastPromptTokens: Int = 0,
     val updatedAt: Long = System.currentTimeMillis()
-)
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id); put("title", title); put("thinkingLevel", thinkingLevel.wireKey)
+        put("messages", JSONArray().apply { messages.takeLast(400).forEach { put(it.toJson()) } })
+        put("compactedSummary", compactedSummary)
+        put("compactedBeforeCount", compactedBeforeCount)
+        put("lastPromptTokens", lastPromptTokens)
+        put("updatedAt", updatedAt)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): AiConversation {
+            val msgs = mutableListOf<AiChatMsg>()
+            o.optJSONArray("messages")?.let { arr -> for (i in 0 until arr.length()) msgs.add(AiChatMsg.fromJson(arr.getJSONObject(i))) }
+            return AiConversation(
+                id = o.optString("id", "main_stream"),
+                title = o.optString("title", "小墨主线"),
+                thinkingLevel = ThinkingLevel.parse(o.optString("thinkingLevel", "medium")) ?: ThinkingLevel.MEDIUM,
+                messages = msgs,
+                compactedSummary = o.optString("compactedSummary", ""),
+                compactedBeforeCount = o.optInt("compactedBeforeCount", 0),
+                lastPromptTokens = o.optInt("lastPromptTokens", 0),
+                updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+            )
+        }
+    }
+}
 
 data class AndroidAiQuotaState(
     val hasBalance: Boolean = false,

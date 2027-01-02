@@ -444,16 +444,19 @@ object AndroidContextBudget {
     }
 }
 
-// MARK: - 3. AI Long-Term Memory Model (1:1 with iOS AgentMemoryItem)
+// MARK: - 3. AI Three-Tier Memory OS Models (1:1 with iOS AgentMemoryAndContext)
 
 data class AgentMemoryItem(
     val id: String = "mem_${UUID.randomUUID().toString().take(8)}",
     val category: String = "偏好",
     val content: String,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val pinned: Boolean = false,
+    val source: String = "tool"
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
-        put("id", id); put("category", category); put("content", content); put("updatedAt", updatedAt)
+        put("id", id); put("category", category); put("content", content)
+        put("updatedAt", updatedAt); put("pinned", pinned); put("source", source)
     }
 
     companion object {
@@ -461,8 +464,69 @@ data class AgentMemoryItem(
             id = o.optString("id", "mem_${UUID.randomUUID().toString().take(8)}"),
             category = o.optString("category", "偏好"),
             content = o.optString("content", ""),
-            updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+            updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+            pinned = o.optBoolean("pinned", false),
+            source = o.optString("source", "tool")
         )
+    }
+}
+
+data class AgentEpisodeCard(
+    val id: String = "ep_${UUID.randomUUID().toString().take(8)}",
+    val day: String = InkFmt.todayString(),
+    val topic: String,
+    val summary: String,
+    val decisions: List<String> = emptyList(),
+    val openTodos: List<String> = emptyList(),
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id); put("day", day); put("topic", topic); put("summary", summary)
+        put("decisions", JSONArray(decisions)); put("openTodos", JSONArray(openTodos))
+        put("createdAt", createdAt)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): AgentEpisodeCard {
+            val dec = mutableListOf<String>()
+            o.optJSONArray("decisions")?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let { dec.add(it) } }
+            val td = mutableListOf<String>()
+            o.optJSONArray("openTodos")?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let { td.add(it) } }
+            return AgentEpisodeCard(
+                id = o.optString("id", "ep_${UUID.randomUUID().toString().take(8)}"),
+                day = o.optString("day", InkFmt.todayString()),
+                topic = o.optString("topic", "话题纪要"),
+                summary = o.optString("summary", ""),
+                decisions = dec,
+                openTodos = td,
+                createdAt = o.optLong("createdAt", System.currentTimeMillis())
+            )
+        }
+    }
+}
+
+object AndroidMemoryScorer {
+    private val splitRx = Regex("[^\\p{L}\\p{N}]+")
+
+    fun tokens(raw: String): List<String> {
+        val low = raw.lowercase(Locale.US)
+        val out = linkedSetOf<String>()
+        low.split(splitRx).filter { it.length >= 2 }.forEach { out.add(it) }
+        val cjk = low.filter { it.code in 0x4E00..0x9FFF }
+        if (cjk.length >= 2) {
+            for (i in 0 until cjk.length - 1) out.add(cjk.substring(i, i + 2))
+        }
+        return out.toList()
+    }
+
+    fun score(queryTokens: List<String>, haystack: String): Int {
+        if (queryTokens.isEmpty()) return 0
+        val low = haystack.lowercase(Locale.US)
+        var hits = 0
+        for (tk in queryTokens) {
+            if (low.contains(tk)) hits += if (tk.length >= 3) 3 else 2
+        }
+        return hits
     }
 }
 

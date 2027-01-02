@@ -71,7 +71,12 @@ internal fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, sho
     var inputText by remember { mutableStateOf("") }
     var attachedImageB64 by remember { mutableStateOf<String?>(null) }
     var attachedFileDoc by remember { mutableStateOf<WikiDoc?>(null) }
-    var showConvDialog by remember { mutableStateOf(false) }
+    var showBrainDialog by remember { mutableStateOf(false) }
+    var brainTab by remember { mutableIntStateOf(0) }
+    var showSearchBar by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var newMemCat by remember { mutableStateOf("偏好") }
+    var newMemText by remember { mutableStateOf("") }
     var showThinkingMenu by remember { mutableStateOf(false) }
     var showContextMenu by remember { mutableStateOf(false) }
     var expandCompacted by remember { mutableStateOf(false) }
@@ -107,33 +112,80 @@ internal fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, sho
 
     Column(modifier = Modifier.fillMaxSize().studioBrickPaper(MaterialTheme.colorScheme.background,MaterialTheme.colorScheme.outline).then(if (embedded) Modifier else Modifier.imePadding())) {
         if (embedded) {
-            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).heightIn(min = 40.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { focus.clearFocus(); if (isExpandedChat) repo.closeStudioPanel() else repo.openStudioPanel(InkTab.AI) }, modifier = Modifier.size(38.dp)) {
-                    Icon(if (isExpandedChat) Icons.Outlined.CloseFullscreen else Icons.Outlined.OpenInFull, contentDescription = if (isExpandedChat) "显示工作室" else "全屏展开对话", modifier = Modifier.size(18.dp))
-                }
-                TextButton(onClick = { focus.clearFocus(); showConvDialog = true }, modifier = Modifier.weight(1f)) {
-                    StudioGlyph("ai", Modifier.size(22.dp))
-                    Spacer(Modifier.width(7.dp))
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                        Text("小墨", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(if (repo.aiRunning) "正在处理任务" else if (conv.messages.isNotEmpty()) conv.title else "同屏直聊 · 随时吩咐", fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { focus.clearFocus(); if (isExpandedChat) repo.closeStudioPanel() else repo.openStudioPanel(InkTab.AI) }, modifier = Modifier.size(36.dp)) {
+                        Icon(if (isExpandedChat) Icons.Outlined.CloseFullscreen else Icons.Outlined.OpenInFull, contentDescription = if (isExpandedChat) "显示工作室" else "全屏展开对话", modifier = Modifier.size(18.dp))
                     }
-                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "切换对话", modifier = Modifier.size(16.dp))
+                    TextButton(onClick = { focus.clearFocus(); showBrainDialog = true }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
+                        StudioGlyph("ai", Modifier.size(22.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                            Text("小墨", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            val sub = when {
+                                repo.aiRunning -> "正在处理任务"
+                                repo.memories.isNotEmpty() || repo.episodes.isNotEmpty() -> "${repo.memories.size} 记忆 · ${repo.episodes.size} 纪要"
+                                else -> "单一主线 · 同屏直聊"
+                            }
+                            Text(sub, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    IconButton(onClick = { showSearchBar = !showSearchBar; if (!showSearchBar) searchQuery = "" }, modifier = Modifier.size(34.dp)) {
+                        Icon(if (showSearchBar) Icons.Outlined.Close else Icons.Outlined.Search, contentDescription = "搜索对话", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = {
+                        focus.clearFocus()
+                        val unarchived = repo.startNewTopic()
+                        if (unarchived.size >= 2) scope.launch(kotlinx.coroutines.Dispatchers.IO) { InkordAndroidAgent.archiveSliceIntoEpisode(repo, unarchived) }
+                    }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Outlined.PlaylistAdd, contentDescription = "开启新话题", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(onClick = { focus.clearFocus(); showBrainDialog = true }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Outlined.Psychology, contentDescription = "小墨大脑", modifier = Modifier.size(18.dp))
+                    }
+                    if (showEmbeddedSettings) { IconButton(onClick = { repo.showGlobalSettings = true }, modifier = Modifier.size(34.dp)) { Icon(Icons.Outlined.Settings, contentDescription = "设置", modifier = Modifier.size(18.dp)) } }
                 }
-                IconButton(onClick = { focus.clearFocus(); repo.createNewConversation() }, modifier = Modifier.size(38.dp)) { Icon(Icons.Outlined.Edit, contentDescription = "新建对话", modifier = Modifier.size(18.dp)) }
-                if (showEmbeddedSettings) { IconButton(onClick = { repo.showGlobalSettings = true }, modifier = Modifier.size(38.dp)) { Icon(Icons.Outlined.Settings, contentDescription = "设置", modifier = Modifier.size(18.dp)) } }
+                if (showSearchBar) {
+                    Row(
+                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { inner ->
+                                if (searchQuery.isEmpty()) Text("搜索小墨聊天主线…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                inner()
+                            }
+                        )
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(22.dp)) {
+                                Icon(Icons.Filled.Cancel, contentDescription = "清空搜索", modifier = Modifier.size(15.dp))
+                            }
+                        }
+                    }
+                }
             }
         } else CenterAlignedTopAppBar(
             title = {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { showConvDialog = true }) {
-                    Text(if (conv.messages.isEmpty()) "墨序 AI" else conv.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, modifier = Modifier.size(16.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { showBrainDialog = true }) {
+                    Text("小墨 · ${repo.memories.size}记忆", fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             navigationIcon = { AccountAvatarButton(repo) },
             actions = {
-                IconButton(onClick = { showConvDialog = true }) { Icon(Icons.Outlined.Forum, contentDescription = "对话列表") }
-                IconButton(onClick = { repo.createNewConversation() }) { Icon(Icons.Outlined.Edit, contentDescription = "新建对话") }
+                IconButton(onClick = { showSearchBar = !showSearchBar; if (!showSearchBar) searchQuery = "" }) { Icon(Icons.Outlined.Search, contentDescription = "搜索") }
+                IconButton(onClick = {
+                    val unarchived = repo.startNewTopic()
+                    if (unarchived.size >= 2) scope.launch(kotlinx.coroutines.Dispatchers.IO) { InkordAndroidAgent.archiveSliceIntoEpisode(repo, unarchived) }
+                }) { Icon(Icons.Outlined.PlaylistAdd, contentDescription = "开启新话题") }
+                IconButton(onClick = { showBrainDialog = true }) { Icon(Icons.Outlined.Psychology, contentDescription = "小墨大脑") }
                 IconButton(onClick = { repo.showGlobalSettings = true }) { Icon(Icons.Outlined.Settings, contentDescription = "设置") }
             }
         )
@@ -196,8 +248,37 @@ internal fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, sho
                     }
                 }
             } else {
-                items(conv.messages.indices.toList(), key = { conv.messages[it].id }) { msgIdx ->
-                    val msg = conv.messages[msgIdx]
+                val qClean = searchQuery.trim().lowercase()
+                val visibleList = if (qClean.isEmpty()) conv.messages else conv.messages.filter { !it.isTopicDivider && it.text.lowercase().contains(qClean) }
+                if (qClean.isNotEmpty()) {
+                    item(key = "__search_count__") {
+                        Text("找到 ${visibleList.size} 条匹配消息", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                items(visibleList.indices.toList(), key = { visibleList[it].id }) { msgIdx ->
+                    val msg = visibleList[msgIdx]
+                    val msgDay = InkFmt.todayString(java.util.Date(msg.createdAt))
+                    val prevDay = if (msgIdx > 0) InkFmt.todayString(java.util.Date(visibleList[msgIdx - 1].createdAt)) else ""
+                    if (qClean.isEmpty() && msgDay != prevDay) {
+                        val todayStr = InkFmt.todayString()
+                        Box(Modifier.fillMaxWidth().padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                if (msgDay == todayStr) "今天 · $msgDay" else msgDay,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.clip(StudioPixel).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    if (msg.isTopicDivider) {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                            Text(msg.text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                            HorizontalDivider(Modifier.weight(1f), thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                        }
+                        return@items
+                    }
                     val isUser = msg.role == "user"
                     var expandThink by remember(msg.id) { mutableStateOf(false) }
                     Column(
@@ -303,7 +384,30 @@ internal fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, sho
                                 }
                             }
                         }
-                        if (conv.compactedBeforeCount > 0 && msgIdx == conv.compactedBeforeCount - 1 && conv.compactedSummary.isNotBlank()) {
+                        if (!isUser && msg.learnedMemories.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                msg.learnedMemories.forEach { memLabel ->
+                                    Surface(
+                                        shape = StudioPixel,
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier.clickable { brainTab = 0; showBrainDialog = true }
+                                    ) {
+                                        Row(
+                                            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(Icons.Outlined.Psychology, contentDescription = null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
+                                            Text("已记住：$memLabel", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (qClean.isEmpty() && conv.compactedBeforeCount > 0 && msgIdx == conv.compactedBeforeCount - 1 && conv.compactedSummary.isNotBlank()) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -589,31 +693,123 @@ internal fun AiChatScreen(repo: InkordRepository, embedded: Boolean = false, sho
         }
     }
 
-    if (showConvDialog) {
+    if (showBrainDialog) {
         AlertDialog(
-            onDismissRequest = { showConvDialog = false },
-            title = { Text("墨序 AI 对话 (${repo.conversations.size})") },
+            onDismissRequest = { showBrainDialog = false },
+            title = { Text("小墨大脑", fontWeight = FontWeight.Bold) },
             text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(onClick = { repo.createNewConversation(); showConvDialog = false }, modifier = Modifier.fillMaxWidth()) { Text("＋ 新建对话") }
-                    repo.conversations.forEach { c ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clip(StudioPixel)
-                                .background(if (c.id == repo.activeConvId) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
-                                .clickable { repo.activeConvId = c.id; showConvDialog = false }
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(c.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text("${c.thinkingLevel.badge} · ${c.messages.size} 条", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    InkSegmentedControl(
+                        items = listOf("记忆(${repo.memories.size})", "纪要(${repo.episodes.size})", "上下文"),
+                        selectedIndex = brainTab,
+                        onSelect = { brainTab = it }
+                    )
+                    Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when (brainTab) {
+                            0 -> {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                    listOf("档案", "偏好", "项目", "人际", "规则", "记账", "饮食", "习惯").forEach { cat ->
+                                        val sel = newMemCat == cat
+                                        Surface(
+                                            shape = StudioPixel,
+                                            color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                            modifier = Modifier.clickable { newMemCat = cat }
+                                        ) {
+                                            Text(cat, fontSize = 11.sp, color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                        }
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedTextField(
+                                        value = newMemText,
+                                        onValueChange = { newMemText = it },
+                                        placeholder = { Text("添加一条长期记忆…", fontSize = 12.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Button(
+                                        onClick = {
+                                            if (repo.upsertMemory(newMemCat, newMemText, source = "manual") != null) newMemText = ""
+                                        },
+                                        enabled = newMemText.isNotBlank(),
+                                        shape = StudioPixel
+                                    ) { Text("记住", fontSize = 12.sp) }
+                                }
+                                if (repo.memories.isEmpty()) {
+                                    Text("暂无长期记忆。聊天中提及偏好、项目或规则时，小墨会在后台自动记住。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    repo.memories.forEach { m ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().clip(StudioPixel).background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            IconButton(onClick = { repo.toggleMemoryPin(m.id) }, modifier = Modifier.size(28.dp)) {
+                                                Icon(if (m.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, contentDescription = "置顶", tint = if (m.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                                            }
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("${m.category}${if (m.source == "auto") " · 自动抽取" else ""}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                                Text(m.content, fontSize = 12.sp)
+                                            }
+                                            IconButton(onClick = { repo.deleteMemory(m.id) }, modifier = Modifier.size(28.dp)) {
+                                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除", modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            IconButton(onClick = { repo.deleteConversation(c.id) }) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除", modifier = Modifier.size(18.dp)) }
+                            1 -> {
+                                if (repo.episodes.isEmpty()) {
+                                    Text("暂无情景纪要。开启新话题或上下文自动压缩时，小墨会自动沉淀纪要卡供随时回忆。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    repo.episodes.forEach { ep ->
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().clip(StudioPixel).background(MaterialTheme.colorScheme.surfaceVariant).padding(9.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(ep.topic, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                                Text(ep.day, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                IconButton(onClick = { repo.deleteEpisode(ep.id) }, modifier = Modifier.size(24.dp)) {
+                                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除纪要", modifier = Modifier.size(15.dp))
+                                                }
+                                            }
+                                            Text(ep.summary, fontSize = 12.sp)
+                                            if (ep.decisions.isNotEmpty()) {
+                                                Text("结论：" + ep.decisions.joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            else -> {
+                                val ctxUsage = AndroidContextBudget.estimateConversation(2800, conv, repo.aiModel, repo.aiProvider)
+                                Text("当前上下文占用：${ctxUsage.shortLabel}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                LinearProgressIndicator(progress = { ctxUsage.ratio.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                                Text("主线消息：${conv.messages.count { !it.isTopicDivider }} 条 · 长期记忆：${repo.memories.size} 条 · 情景纪要：${repo.episodes.size} 篇", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                OutlinedButton(
+                                    onClick = {
+                                        showBrainDialog = false
+                                        val unarchived = repo.startNewTopic()
+                                        if (unarchived.size >= 2) scope.launch(kotlinx.coroutines.Dispatchers.IO) { InkordAndroidAgent.archiveSliceIntoEpisode(repo, unarchived) }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = StudioPixel
+                                ) { Text("开启新话题分割线（沉淀当前纪要）", fontSize = 12.sp) }
+                                OutlinedButton(
+                                    onClick = {
+                                        showBrainDialog = false
+                                        scope.launch { InkordAndroidAgent.compactConversation(repo, manual = true) }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = StudioPixel
+                                ) { Text("立即压缩当前工作记忆", fontSize = 12.sp) }
+                            }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showConvDialog = false }) { Text("完成") } }
+            confirmButton = { TextButton(onClick = { showBrainDialog = false }) { Text("完成") } }
         )
     }
 }

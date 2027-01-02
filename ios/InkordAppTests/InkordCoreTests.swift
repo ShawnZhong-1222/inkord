@@ -276,11 +276,12 @@ final class InkordCoreTests: XCTestCase {
         XCTAssertTrue(decoded.showThinkingProcess)
 
         let schema = InkordAgentTools.openAIToolsSchema
-        XCTAssertEqual(schema.count, 41)
+        XCTAssertEqual(schema.count, 42)
         let toolNames = schema.compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
         XCTAssertEqual(Set(toolNames).count, schema.count)
         XCTAssertTrue(toolNames.contains("reminder_send_family"))
         XCTAssertTrue(toolNames.contains("reminder_family_status"))
+        XCTAssertTrue(toolNames.contains("memory_recall"))
         let data = try JSONSerialization.data(withJSONObject: schema)
         XCTAssertGreaterThan(data.count, 500)
 
@@ -290,6 +291,7 @@ final class InkordCoreTests: XCTestCase {
         let agent = InkordAgentController(engine: engine)
         agent.settings.autoApproveRoutineWrites = false
         XCTAssertFalse(agent.shouldRequireApproval(toolName: "web_search"))
+        XCTAssertFalse(agent.shouldRequireApproval(toolName: "memory_recall"))
         XCTAssertFalse(agent.shouldRequireApproval(toolName: "web_fetch"))
         XCTAssertFalse(agent.shouldRequireApproval(toolName: "wiki_outline"))
         XCTAssertFalse(agent.shouldRequireApproval(toolName: "ledger_query"))
@@ -989,26 +991,16 @@ final class InkordCoreTests: XCTestCase {
         XCTAssertTrue(pageRead.ok, pageRead.json)
         XCTAssertTrue(pageRead.json.contains("Section 9.4") && pageRead.json.contains("20ms"), pageRead.json)
 
-        // 4. Multi-conversation isolation, switch, rename & delete
-        let firstId = agent.activeConversationId
+        // 4. Single continuous stream topic divider preserves history & resets working window
+        let streamId = agent.activeConversationId
         agent.messages.append(AgentChatMessage(id: "m1", role: "user", text: "第一段对话内容", toolTraces: [], createdAt: 1))
-        agent.renameConversation(id: firstId, title: "PDG 复位分析")
-        // Sync manually by creating a new conversation after adding a message via controller
-        if let idx = agent.conversations.firstIndex(where: { $0.id == firstId }) {
-            agent.conversations[idx].messages = agent.messages
-        }
-        let second = agent.createNewConversation(title: "日常记账问答")
-        XCTAssertNotEqual(second.id, firstId)
-        XCTAssertEqual(agent.activeConversationId, second.id)
-        XCTAssertTrue(agent.messages.isEmpty)
-        XCTAssertGreaterThanOrEqual(agent.conversations.count, 2)
-
-        agent.selectConversation(id: firstId)
-        XCTAssertEqual(agent.activeConversationTitle, "PDG 复位分析")
-        XCTAssertEqual(agent.messages.first?.text, "第一段对话内容")
-
-        agent.deleteConversation(id: second.id)
-        XCTAssertFalse(agent.conversations.contains(where: { $0.id == second.id }))
+        agent.startNewTopic(label: "日常记账问答")
+        XCTAssertEqual(agent.activeConversationId, streamId)
+        XCTAssertEqual(agent.conversations.count, 1)
+        XCTAssertTrue(agent.messages.contains(where: { $0.text == "第一段对话内容" }))
+        XCTAssertTrue(agent.messages.last?.isTopicDivider == true)
+        XCTAssertEqual(agent.messages.last?.text, "日常记账问答")
+        XCTAssertEqual(agent.activeCompactedBeforeCount, agent.messages.count)
     }
 
     /// Helper: builds a standard uncompressed (store method 0) ZIP archive in memory for testing `.docx` / `.xlsx` / `.pptx` / `.zip`.
@@ -1239,12 +1231,11 @@ final class InkordCoreTests: XCTestCase {
         XCTAssertEqual(agent.activeThinkingLevel, .high)
         XCTAssertTrue(agent.messages.last?.text.contains("高") == true)
 
-        // New conversation inherits global default (.medium), keeping c1 isolated at .high
-        let c2 = agent.createNewConversation(title: "新会话")
-        XCTAssertEqual(agent.activeThinkingLevel, .medium)
-        agent.selectConversation(id: c1)
+        // Single continuous stream retains user's chosen thinking level across topic dividers
+        agent.startNewTopic(label: "新话题")
+        XCTAssertEqual(agent.activeConversationId, c1)
         XCTAssertEqual(agent.activeThinkingLevel, .high)
-        agent.deleteConversation(id: c2.id)
+        XCTAssertTrue(agent.messages.last?.isTopicDivider == true)
     }
 
     @MainActor
@@ -1497,5 +1488,73 @@ final class InkordCoreTests: XCTestCase {
 
         let bundled = Bundle.main.url(forResource: "InkordPixelStudio", withExtension: "html")
         XCTAssertNotNil(bundled, "InkordPixelStudio.html must be bundled in InkordApp")
+    }
+
+    @MainActor
+    func testSingleStreamChronologicalMergePreservesAllMessagesAndDividers() {
+        let older = AgentConversation(
+            id: "c_old",
+            title: "芯片功耗",
+            messages: [
+                AgentChatMessage(id: "m1", role: "user", text: "查 ESP32 功耗", toolTraces: [], createdAt: 1000),
+                AgentChatMessage(id: "m2", role: "assistant", text: "深度睡眠约 10uA", toolTraces: [], createdAt: 1010)
+            ],
+            createdAt: 1000,
+            updatedAt: 1010,
+            compactedSummary: "讨论了 ESP32 休眠功耗参数"
+        )
+        let newer = AgentConversation(
+            id: "c_new",
+            title: "晚餐计划",
+            messages: [
+                AgentChatMessage(id: "m3", role: "user", text: "今晚吃什么", toolTraces: [], createdAt: 2000),
+                AgentChatMessage(id: "m4", role: "assistant", text: "可以做红三剁", toolTraces: [], createdAt: 2010)
+            ],
+            createdAt: 2000,
+            updatedAt: 2010
+        )
+
+        let res = InkordAgentController.mergeConversationsIntoSingleStream([newer, older])
+        XCTAssertEqual(res.conversation.id, "main_stream")
+        // 2 old + 1 divider + 2 new = 5 messages in chronological order
+        XCTAssertEqual(res.conversation.messages.count, 5)
+        XCTAssertEqual(res.conversation.messages[0].id, "m1")
+        XCTAssertEqual(res.conversation.messages[1].id, "m2")
+        XCTAssertTrue(res.conversation.messages[2].isTopicDivider)
+        XCTAssertTrue(res.conversation.messages[2].text.contains("晚餐计划"))
+        XCTAssertEqual(res.conversation.messages[3].id, "m3")
+        XCTAssertEqual(res.conversation.messages[4].id, "m4")
+        XCTAssertEqual(res.archivedSummaries.count, 1)
+        XCTAssertEqual(res.archivedSummaries[0].topic, "芯片功耗")
+    }
+
+    @MainActor
+    func testMemoryConflictReplacementAndDynamicRecallScoring() {
+        let store = AgentMemoryStore.shared
+        let before = store.items
+        defer {
+            store.items = before
+        }
+        store.items = []
+        _ = store.upsert(category: "偏好", content: "每天早上喝美式咖啡", source: "auto")
+        _ = store.upsert(category: "规则", content: "查芯片手册必须先给结论", pinned: true, source: "manual")
+        _ = store.upsert(category: "偏好", content: "最近改喝无糖乌龙茶", source: "auto", replaces: "美式咖啡")
+
+        XCTAssertFalse(store.items.contains(where: { $0.content.contains("美式咖啡") }))
+        XCTAssertTrue(store.items.contains(where: { $0.content.contains("乌龙茶") }))
+        let block = store.promptInjectionBlock(forQuery: "帮我查一下乌龙茶价格")
+        XCTAssertTrue(block.contains("查芯片手册必须先给结论"))
+        XCTAssertTrue(block.contains("乌龙茶"))
+
+        let epStore = AgentEpisodeStore.shared
+        let beforeEps = epStore.episodes
+        defer {
+            epStore.episodes = beforeEps
+        }
+        epStore.episodes = []
+        epStore.add(AgentEpisodeCard(day: "2027-01-02", topic: "ESP32功耗对比", summary: "对比了深度睡眠电流与唤醒时间", decisions: ["优先低功耗方案"]))
+        let recalled = epStore.recall(query: "之前查的功耗对比结论", limit: 3)
+        XCTAssertEqual(recalled.count, 1)
+        XCTAssertEqual(recalled[0].topic, "ESP32功耗对比")
     }
 }

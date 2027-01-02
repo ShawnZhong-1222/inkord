@@ -95,24 +95,87 @@ enum ContextWindowBudget {
     }
 }
 
-// MARK: - 4. AI Long-Term Memory Store (Persisted Locally, Auto-Injected)
+// MARK: - 4. AI Three-Tier Memory OS (L3 Semantic Profile + L2 Episodic Timeline)
 
 struct AgentMemoryItem: Codable, Identifiable, Equatable {
     let id: String
-    var category: String // 偏好 | 记账 | 饮食 | 习惯 | 备忘
+    var category: String // 档案 | 偏好 | 项目 | 人际 | 规则 | 记账 | 饮食 | 习惯 | 备忘
     var content: String
     var updatedAt: Int64
+    var pinned: Bool?
+    var source: String? // "auto" | "tool" | "manual"
+
+    var isPinned: Bool { pinned ?? false }
 
     init(
         id: String = "mem_\(UUID().uuidString.prefix(8).lowercased())",
         category: String = "偏好",
         content: String,
-        updatedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        updatedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        pinned: Bool? = false,
+        source: String? = "tool"
     ) {
         self.id = id
         self.category = category
         self.content = content
         self.updatedAt = updatedAt
+        self.pinned = pinned
+        self.source = source
+    }
+}
+
+struct AgentEpisodeCard: Codable, Identifiable, Equatable {
+    let id: String
+    let day: String
+    var topic: String
+    var summary: String
+    var decisions: [String]
+    var openTodos: [String]
+    let createdAt: Int64
+
+    init(
+        id: String = "ep_\(UUID().uuidString.prefix(8).lowercased())",
+        day: String = InkordFmt.todayString(),
+        topic: String,
+        summary: String,
+        decisions: [String] = [],
+        openTodos: [String] = [],
+        createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) {
+        self.id = id
+        self.day = day
+        self.topic = topic
+        self.summary = summary
+        self.decisions = decisions
+        self.openTodos = openTodos
+        self.createdAt = createdAt
+    }
+}
+
+enum MemoryRelevanceScorer {
+    static func tokens(from raw: String) -> [String] {
+        let lower = raw.lowercased()
+        let pieces = lower.components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { $0.count >= 2 }
+        var out = Set(pieces)
+        // Also extract 2-char CJK bigrams for accurate Chinese recall
+        let cjkChars = lower.unicodeScalars.filter { (0x4E00...0x9FFF).contains($0.value) }.map { Character($0) }
+        if cjkChars.count >= 2 {
+            for i in 0..<(cjkChars.count - 1) {
+                out.insert(String([cjkChars[i], cjkChars[i + 1]]))
+            }
+        }
+        return Array(out)
+    }
+
+    static func score(queryTokens: [String], haystack: String) -> Int {
+        guard !queryTokens.isEmpty else { return 0 }
+        let low = haystack.lowercased()
+        var hits = 0
+        for tk in queryTokens where low.contains(tk) {
+            hits += tk.count >= 3 ? 3 : 2
+        }
+        return hits
     }
 }
 
@@ -140,7 +203,7 @@ final class AgentMemoryStore: ObservableObject {
               let decoded = try? JSONDecoder().decode([AgentMemoryItem].self, from: data) else {
             return
         }
-        items = decoded.sorted { $0.updatedAt > $1.updatedAt }
+        items = decoded.sorted { ($0.isPinned ? 1 : 0, $0.updatedAt) > ($1.isPinned ? 1 : 0, $1.updatedAt) }
     }
 
     private func save() {
@@ -152,23 +215,49 @@ final class AgentMemoryStore: ObservableObject {
     }
 
     @discardableResult
-    func upsert(category: String = "偏好", content: String) -> AgentMemoryItem? {
+    func upsert(
+        category: String = "偏好",
+        content: String,
+        pinned: Bool? = nil,
+        source: String = "tool",
+        replaces: String? = nil
+    ) -> AgentMemoryItem? {
         let clean = content.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return nil }
         let cleanCat = category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "偏好" : category.trimmingCharacters(in: .whitespacesAndNewlines)
         let now = Int64(Date().timeIntervalSince1970 * 1000)
+
+        // Conflict replacement: remove outdated memory if explicitly superseded
+        if let rep = replaces?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), rep.count >= 2 {
+            items.removeAll { $0.content.lowercased().contains(rep) && $0.content.lowercased() != clean.lowercased() }
+        }
+
         if let idx = items.firstIndex(where: { $0.content.lowercased() == clean.lowercased() }) {
             items[idx].category = cleanCat
             items[idx].updatedAt = now
+            if let p = pinned { items[idx].pinned = p }
             let existing = items[idx]
+            sortAndTrim()
             save()
             return existing
         }
-        let item = AgentMemoryItem(category: cleanCat, content: clean, updatedAt: now)
+        let item = AgentMemoryItem(category: cleanCat, content: clean, updatedAt: now, pinned: pinned ?? false, source: source)
         items.insert(item, at: 0)
-        if items.count > 60 { items = Array(items.prefix(60)) }
+        sortAndTrim()
         save()
         return item
+    }
+
+    private func sortAndTrim() {
+        items.sort { ($0.isPinned ? 1 : 0, $0.updatedAt) > ($1.isPinned ? 1 : 0, $1.updatedAt) }
+        if items.count > 120 { items = Array(items.prefix(120)) }
+    }
+
+    func togglePin(id: String) {
+        guard let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        items[idx].pinned = !items[idx].isPinned
+        sortAndTrim()
+        save()
     }
 
     func delete(id: String) {
@@ -185,9 +274,113 @@ final class AgentMemoryStore: ObservableObject {
         return before - items.count
     }
 
-    func promptInjectionBlock() -> String {
+    func search(query: String, limit: Int = 10) -> [AgentMemoryItem] {
+        let toks = MemoryRelevanceScorer.tokens(from: query)
+        guard !toks.isEmpty else { return Array(items.prefix(limit)) }
+        return items
+            .map { ($0, MemoryRelevanceScorer.score(queryTokens: toks, haystack: "\($0.category) \($0.content)")) }
+            .filter { $0.1 > 0 }
+            .sorted { ($0.1, $0.0.updatedAt) > ($1.1, $1.0.updatedAt) }
+            .prefix(limit)
+            .map(\.0)
+    }
+
+    /// Dynamic Top-K prompt injection: always includes core (pinned / 规则 / 档案) up to 10,
+    /// plus up to 12 query-relevant or most-recent memories.
+    func promptInjectionBlock(forQuery query: String = "") -> String {
         guard !items.isEmpty else { return "" }
-        let lines = items.prefix(25).map { "- [\($0.category)] \($0.content)" }.joined(separator: "\n")
-        return "\n【用户长期记忆（跨对话生效）】\n\(lines)"
+        let coreCats: Set<String> = ["规则", "档案"]
+        let core = items.filter { $0.isPinned || coreCats.contains($0.category) }.prefix(10)
+        let coreIds = Set(core.map(\.id))
+        let rest = items.filter { !coreIds.contains($0.id) }
+        let toks = MemoryRelevanceScorer.tokens(from: query)
+        let dynamicRest: [AgentMemoryItem] = {
+            if toks.isEmpty {
+                return Array(rest.prefix(12))
+            }
+            let scored = rest.map { item -> (AgentMemoryItem, Int) in
+                let s = MemoryRelevanceScorer.score(queryTokens: toks, haystack: "\(item.category) \(item.content)")
+                return (item, s)
+            }
+            let matched = scored.filter { $0.1 > 0 }.sorted { ($0.1, $0.0.updatedAt) > ($1.1, $1.0.updatedAt) }.map(\.0)
+            let matchedIds = Set(matched.map(\.id))
+            let fallbackRecent = rest.filter { !matchedIds.contains($0.id) }
+            return Array((matched + fallbackRecent).prefix(12))
+        }()
+        let selected = Array(core) + dynamicRest
+        let lines = selected.map { "- [\($0.category)\($0.isPinned ? "·置顶" : "")] \($0.content)" }.joined(separator: "\n")
+        return "\n【L3 用户长期记忆档案（共 \(items.count) 条，已动态注入最相关 \(selected.count) 条）】\n\(lines)"
+    }
+}
+
+@MainActor
+final class AgentEpisodeStore: ObservableObject {
+    static let shared = AgentEpisodeStore()
+
+    @Published var episodes: [AgentEpisodeCard] = []
+
+    private var fileURL: URL? {
+        if let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: InkordConfig.resolvedGroupID) {
+            return group.appendingPathComponent("inkord-agent-episodes-v1.json")
+        }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("Inkord/inkord-agent-episodes-v1.json")
+    }
+
+    init() {
+        load()
+    }
+
+    func load() {
+        guard let url = fileURL,
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode([AgentEpisodeCard].self, from: data) else {
+            return
+        }
+        episodes = decoded.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    private func save() {
+        guard let url = fileURL else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(episodes) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    @discardableResult
+    func add(_ card: AgentEpisodeCard) -> AgentEpisodeCard {
+        episodes.insert(card, at: 0)
+        if episodes.count > 120 { episodes = Array(episodes.prefix(120)) }
+        save()
+        return card
+    }
+
+    func delete(id: String) {
+        episodes.removeAll { $0.id == id }
+        save()
+    }
+
+    func recall(query: String, limit: Int = 5) -> [AgentEpisodeCard] {
+        let toks = MemoryRelevanceScorer.tokens(from: query)
+        guard !toks.isEmpty else { return Array(episodes.prefix(limit)) }
+        return episodes
+            .map { ep -> (AgentEpisodeCard, Int) in
+                let hay = "\(ep.day) \(ep.topic) \(ep.summary) \(ep.decisions.joined(separator: " ")) \(ep.openTodos.joined(separator: " "))"
+                return (ep, MemoryRelevanceScorer.score(queryTokens: toks, haystack: hay))
+            }
+            .filter { $0.1 > 0 }
+            .sorted { ($0.1, $0.0.createdAt) > ($1.1, $1.0.createdAt) }
+            .prefix(limit)
+            .map(\.0)
+    }
+
+    func recentPromptBlock(limit: Int = 3) -> String {
+        guard !episodes.isEmpty else { return "" }
+        let lines = episodes.prefix(limit).map { ep in
+            let dec = ep.decisions.isEmpty ? "" : " | 决定：\(ep.decisions.prefix(2).joined(separator: "；"))"
+            return "- [\(ep.day)] 《\(ep.topic)》：\(String(ep.summary.prefix(120)))\(dec)"
+        }.joined(separator: "\n")
+        return "\n【L2 近期话题纪要（共 \(episodes.count) 篇，如需回忆更早细节请调用 memory_recall）】\n\(lines)"
     }
 }

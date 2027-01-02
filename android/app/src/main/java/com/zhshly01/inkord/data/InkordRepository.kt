@@ -195,7 +195,8 @@ class InkordRepository(val appContext: Context) {
     var customSkillPrompt by mutableStateOf(prefs.getString("ai_custom_skill", "") ?: "")
     val conversations = mutableStateListOf<AiConversation>()
     val memories = mutableStateListOf<AgentMemoryItem>()
-    var activeConvId by mutableStateOf("")
+    val episodes = mutableStateListOf<AgentEpisodeCard>()
+    var activeConvId by mutableStateOf("main_stream")
     var aiRunning by mutableStateOf(false)
     var aiStatus by mutableStateOf("")
     var latestAttachedImageB64 by mutableStateOf<String?>(null)
@@ -540,6 +541,24 @@ class InkordRepository(val appContext: Context) {
                 root.optJSONArray("memories")?.let { arr ->
                     for (i in 0 until arr.length()) memories.add(AgentMemoryItem.fromJson(arr.getJSONObject(i)))
                 }
+                memories.sortWith(compareByDescending<AgentMemoryItem> { it.pinned }.thenByDescending { it.updatedAt })
+                episodes.clear()
+                root.optJSONArray("episodes")?.let { arr ->
+                    for (i in 0 until arr.length()) episodes.add(AgentEpisodeCard.fromJson(arr.getJSONObject(i)))
+                }
+                episodes.sortByDescending { it.createdAt }
+                conversations.clear()
+                root.optJSONObject("mainStream")?.let { obj ->
+                    conversations.add(AiConversation.fromJson(obj))
+                } ?: root.optJSONArray("conversations")?.let { arr ->
+                    val legacy = mutableListOf<AiConversation>()
+                    for (i in 0 until arr.length()) legacy.add(AiConversation.fromJson(arr.getJSONObject(i)))
+                    if (legacy.isNotEmpty()) {
+                        val (merged, archived) = mergeLegacyConversations(legacy)
+                        conversations.add(merged)
+                        archived.forEach { episodes.add(0, it) }
+                    }
+                }
                 calendarMarks.clear()
                 root.optJSONArray("calendarMarks")?.let { arr ->
                     for (i in 0 until arr.length()) CalendarMark.fromJson(arr.getJSONObject(i))?.let { calendarMarks.add(it) }
@@ -555,9 +574,11 @@ class InkordRepository(val appContext: Context) {
             seedDefaultsIfNeeded()
         }
         if (conversations.isEmpty()) {
-            val first = AiConversation(title = "新对话", thinkingLevel = defaultThinkingLevel)
+            val first = AiConversation(id = "main_stream", title = "小墨主线", thinkingLevel = defaultThinkingLevel)
             conversations.add(first)
             activeConvId = first.id
+        } else {
+            activeConvId = conversations.first().id
         }
         refreshHomeWidget()
     }
@@ -638,6 +659,8 @@ class InkordRepository(val appContext: Context) {
             put("kitchenOrders", JSONArray().apply { kitchenOrders.forEach { put(it.toJson()) } })
             put("kitchenWishes", JSONArray().apply { kitchenWishes.forEach { put(it.toJson()) } })
             put("memories", JSONArray().apply { memories.forEach { put(it.toJson()) } })
+            put("episodes", JSONArray().apply { episodes.take(120).forEach { put(it.toJson()) } })
+            conversations.firstOrNull()?.let { put("mainStream", it.toJson()) }
             put("calendarMarks", JSONArray().apply { calendarMarks.forEach { put(it.toJson()) } })
         }
         if (!vaultHealthy) return
@@ -935,19 +958,43 @@ class InkordRepository(val appContext: Context) {
         return added
     }
 
-    fun upsertMemory(category: String = "偏好", content: String): AgentMemoryItem? {
+    fun upsertMemory(
+        category: String = "偏好",
+        content: String,
+        pinned: Boolean? = null,
+        source: String = "tool",
+        replaces: String? = null
+    ): AgentMemoryItem? {
         val clean = content.trim()
         if (clean.isEmpty()) return null
         val cat = category.trim().ifBlank { "偏好" }
+        val rep = replaces?.trim()?.lowercase(Locale.US).orEmpty()
+        if (rep.length >= 2) {
+            memories.removeAll { it.content.lowercase(Locale.US).contains(rep) && !it.content.equals(clean, ignoreCase = true) }
+        }
         val idx = memories.indexOfFirst { it.content.equals(clean, ignoreCase = true) }
         val item = if (idx >= 0) {
-            memories[idx].copy(category = cat, updatedAt = System.currentTimeMillis()).also { memories[idx] = it }
+            memories[idx].copy(
+                category = cat,
+                updatedAt = System.currentTimeMillis(),
+                pinned = pinned ?: memories[idx].pinned
+            ).also { memories[idx] = it }
         } else {
-            AgentMemoryItem(category = cat, content = clean).also { memories.add(0, it) }
+            AgentMemoryItem(category = cat, content = clean, pinned = pinned ?: false, source = source).also { memories.add(0, it) }
         }
-        while (memories.size > 60) memories.removeAt(memories.lastIndex)
+        memories.sortWith(compareByDescending<AgentMemoryItem> { it.pinned }.thenByDescending { it.updatedAt })
+        while (memories.size > 120) memories.removeAt(memories.lastIndex)
         persist()
         return item
+    }
+
+    fun toggleMemoryPin(id: String) {
+        val idx = memories.indexOfFirst { it.id == id }
+        if (idx >= 0) {
+            memories[idx] = memories[idx].copy(pinned = !memories[idx].pinned)
+            memories.sortWith(compareByDescending<AgentMemoryItem> { it.pinned }.thenByDescending { it.updatedAt })
+            persist()
+        }
     }
 
     fun deleteMemory(id: String) {
@@ -964,14 +1011,79 @@ class InkordRepository(val appContext: Context) {
         return before - memories.size
     }
 
-    fun memoryPromptBlock(): String {
+    fun searchMemories(query: String, limit: Int = 8): List<AgentMemoryItem> {
+        val toks = AndroidMemoryScorer.tokens(query)
+        if (toks.isEmpty()) return memories.take(limit)
+        return memories
+            .map { it to AndroidMemoryScorer.score(toks, "${it.category} ${it.content}") }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<AgentMemoryItem, Int>> { it.second }.thenByDescending { it.first.updatedAt })
+            .take(limit)
+            .map { it.first }
+    }
+
+    fun memoryPromptBlock(query: String = ""): String {
         if (memories.isEmpty()) return ""
-        return "\n【用户长期记忆（跨对话生效）】\n" + memories.take(25).joinToString("\n") { "- [${it.category}] ${it.content}" }
+        val coreCats = setOf("规则", "档案")
+        val core = memories.filter { it.pinned || it.category in coreCats }.take(10)
+        val coreIds = core.map { it.id }.toSet()
+        val rest = memories.filter { it.id !in coreIds }
+        val toks = AndroidMemoryScorer.tokens(query)
+        val dynamicRest = if (toks.isEmpty()) {
+            rest.take(12)
+        } else {
+            val matched = rest.map { it to AndroidMemoryScorer.score(toks, "${it.category} ${it.content}") }
+                .filter { it.second > 0 }
+                .sortedWith(compareByDescending<Pair<AgentMemoryItem, Int>> { it.second }.thenByDescending { it.first.updatedAt })
+                .map { it.first }
+            val matchedIds = matched.map { it.id }.toSet()
+            (matched + rest.filter { it.id !in matchedIds }).take(12)
+        }
+        val selected = core + dynamicRest
+        return "\n【L3 用户长期记忆档案（共 ${memories.size} 条，已动态注入最相关 ${selected.size} 条）】\n" +
+            selected.joinToString("\n") { "- [${it.category}${if (it.pinned) "·置顶" else ""}] ${it.content}" }
+    }
+
+    fun addEpisode(card: AgentEpisodeCard) {
+        episodes.add(0, card)
+        while (episodes.size > 120) episodes.removeAt(episodes.lastIndex)
+        persist()
+    }
+
+    fun deleteEpisode(id: String) {
+        episodes.removeAll { it.id == id }
+        persist()
+    }
+
+    fun recallEpisodes(query: String, limit: Int = 5): List<AgentEpisodeCard> {
+        val toks = AndroidMemoryScorer.tokens(query)
+        if (toks.isEmpty()) return episodes.take(limit)
+        return episodes
+            .map { ep ->
+                val hay = "${ep.day} ${ep.topic} ${ep.summary} ${ep.decisions.joinToString(" ")} ${ep.openTodos.joinToString(" ")}"
+                ep to AndroidMemoryScorer.score(toks, hay)
+            }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<AgentEpisodeCard, Int>> { it.second }.thenByDescending { it.first.createdAt })
+            .take(limit)
+            .map { it.first }
+    }
+
+    fun recentEpisodesPromptBlock(limit: Int = 3): String {
+        if (episodes.isEmpty()) return ""
+        val lines = episodes.take(limit).joinToString("\n") { ep ->
+            val dec = if (ep.decisions.isEmpty()) "" else " | 决定：${ep.decisions.take(2).joinToString("；")}"
+            "- [${ep.day}] 《${ep.topic}》：${ep.summary.take(120)}$dec"
+        }
+        return "\n【L2 近期话题纪要（共 ${episodes.size} 篇，如需回忆更早细节请调用 memory_recall）】\n$lines"
     }
 
     fun updateActiveCompaction(summary: String, beforeCount: Int) {
         val i = conversations.indexOfFirst { it.id == activeConvId }
-        if (i >= 0) conversations[i] = conversations[i].copy(compactedSummary = summary, compactedBeforeCount = beforeCount, lastPromptTokens = 0)
+        if (i >= 0) {
+            conversations[i] = conversations[i].copy(compactedSummary = summary, compactedBeforeCount = beforeCount, lastPromptTokens = 0)
+            persist()
+        }
     }
 
     fun recordPromptTokens(tokens: Int) {
@@ -1159,39 +1271,119 @@ class InkordRepository(val appContext: Context) {
         persist()
     }
 
-    // MARK: - AI Conversations
+    // MARK: - Single Continuous AI Main Stream
+
+    private fun mergeLegacyConversations(legacy: List<AiConversation>): Pair<AiConversation, List<AgentEpisodeCard>> {
+        val ordered = legacy.filter { it.messages.isNotEmpty() || it.compactedSummary.isNotBlank() }
+            .sortedBy { it.messages.firstOrNull()?.createdAt ?: it.updatedAt }
+        val merged = mutableListOf<AiChatMsg>()
+        val archived = mutableListOf<AgentEpisodeCard>()
+        ordered.forEachIndexed { idx, conv ->
+            if (conv.compactedSummary.isNotBlank()) {
+                val ts = conv.messages.firstOrNull()?.createdAt ?: conv.updatedAt
+                archived.add(AgentEpisodeCard(
+                    day = InkFmt.todayString(Date(ts)),
+                    topic = conv.title.ifBlank { "历史话题" },
+                    summary = conv.compactedSummary.take(300)
+                ))
+            }
+            if (conv.messages.isEmpty()) return@forEachIndexed
+            if (idx > 0 && merged.isNotEmpty() && !merged.last().isTopicDivider) {
+                val divTs = conv.messages.first().createdAt - 100L
+                val label = if (conv.title.isBlank() || conv.title == "新对话") "历史话题" else conv.title
+                merged.add(AiChatMsg(id = "div_merge_${conv.id.take(8)}", role = "divider", text = "归并话题 · $label", createdAt = divTs))
+            }
+            merged.addAll(conv.messages)
+        }
+        val keep = merged.takeLast(400)
+        val latest = ordered.lastOrNull()
+        return AiConversation(
+            id = "main_stream",
+            title = "小墨主线",
+            thinkingLevel = latest?.thinkingLevel ?: defaultThinkingLevel,
+            messages = keep,
+            compactedSummary = "",
+            compactedBeforeCount = (keep.size - 20).coerceAtLeast(0),
+            lastPromptTokens = 0,
+            updatedAt = keep.lastOrNull()?.createdAt ?: System.currentTimeMillis()
+        ) to archived
+    }
+
+    /** Inserts a topic divider into the single continuous stream and returns unarchived prior turns for L2 episode archival. */
+    fun startNewTopic(label: String? = null): List<AiChatMsg> {
+        val i = conversations.indexOfFirst { it.id == activeConvId }
+        if (i < 0) return emptyList()
+        val cur = conversations[i]
+        if (cur.messages.isEmpty() || cur.messages.last().isTopicDivider) {
+            showToast("当前已是全新话题起点")
+            return emptyList()
+        }
+        val startFrom = cur.compactedBeforeCount.coerceIn(0, cur.messages.size)
+        val unarchived = cur.messages.drop(startFrom).filter { !it.isTopicDivider && it.text.isNotBlank() }
+        val now = System.currentTimeMillis()
+        val divText = label?.takeIf { it.isNotBlank() } ?: "新话题 · ${InkFmt.hmString(Date(now))}"
+        val nextMsgs = (cur.messages + AiChatMsg(id = "div_${UUID.randomUUID().toString().take(8)}", role = "divider", text = divText, createdAt = now)).takeLast(400)
+        conversations[i] = cur.copy(
+            messages = nextMsgs,
+            compactedSummary = "",
+            compactedBeforeCount = nextMsgs.size,
+            lastPromptTokens = 0,
+            updatedAt = now
+        )
+        latestAttachedImageB64 = null
+        persist()
+        showToast("已开启新话题，之前内容自动沉淀至小墨纪要")
+        return unarchived
+    }
 
     fun createNewConversation(): AiConversation {
-        val cur = conversations.firstOrNull { it.id == activeConvId }
-        if (cur != null && cur.messages.isEmpty()) return cur
-        val conv = AiConversation(title = "新对话", thinkingLevel = defaultThinkingLevel)
-        conversations.add(0, conv)
-        activeConvId = conv.id
-        return conv
+        startNewTopic()
+        return activeConversation
     }
 
     fun setActiveThinkingLevel(level: ThinkingLevel) {
         val i = conversations.indexOfFirst { it.id == activeConvId }
-        if (i >= 0) conversations[i] = conversations[i].copy(thinkingLevel = level)
+        if (i >= 0) {
+            conversations[i] = conversations[i].copy(thinkingLevel = level)
+            persist()
+        }
     }
 
     fun appendChatMsg(msg: AiChatMsg) {
         val i = conversations.indexOfFirst { it.id == activeConvId }
         if (i >= 0) {
             val cur = conversations[i]
-            val newTitle = if (cur.title == "新对话" && msg.role == "user") msg.text.replace("\n", " ").take(18) else cur.title
-            conversations[i] = cur.copy(title = newTitle, messages = cur.messages + msg, updatedAt = System.currentTimeMillis())
+            val combined = cur.messages + msg
+            val trimmed = combined.takeLast(400)
+            val overflow = (combined.size - trimmed.size).coerceAtLeast(0)
+            conversations[i] = cur.copy(
+                messages = trimmed,
+                compactedBeforeCount = (cur.compactedBeforeCount - overflow).coerceAtLeast(0),
+                updatedAt = System.currentTimeMillis()
+            )
+            persist()
+        }
+    }
+
+    fun attachLearnedMemories(msgId: String, learned: List<String>) {
+        if (learned.isEmpty()) return
+        val i = conversations.indexOfFirst { it.id == activeConvId }
+        if (i >= 0) {
+            val cur = conversations[i]
+            val updatedMsgs = cur.messages.map { m ->
+                if (m.id == msgId) m.copy(learnedMemories = (m.learnedMemories + learned).distinct()) else m
+            }
+            conversations[i] = cur.copy(messages = updatedMsgs)
+            persist()
         }
     }
 
     fun deleteConversation(id: String) {
-        conversations.removeAll { it.id == id }
-        if (conversations.isEmpty()) {
-            val fresh = AiConversation(title = "新对话", thinkingLevel = defaultThinkingLevel)
-            conversations.add(fresh)
-            activeConvId = fresh.id
-        } else if (activeConvId == id) {
-            activeConvId = conversations.first().id
+        val i = conversations.indexOfFirst { it.id == id }
+        if (i >= 0) {
+            conversations[i] = AiConversation(id = "main_stream", title = "小墨主线", thinkingLevel = defaultThinkingLevel)
+            activeConvId = "main_stream"
+            persist()
         }
     }
 

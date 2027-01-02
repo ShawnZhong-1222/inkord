@@ -240,12 +240,15 @@ struct AgentToolTrace: Codable, Identifiable, Equatable {
 
 struct AgentChatMessage: Codable, Identifiable, Equatable {
     let id: String
-    let role: String // "user" | "assistant"
+    let role: String // "user" | "assistant" | "divider"
     var text: String
     var reasoning: String?
     var toolTraces: [AgentToolTrace]
     let createdAt: Double
     var attachmentNote: String?
+    var learnedMemories: [String]?
+
+    var isTopicDivider: Bool { role == "divider" }
 
     init(
         id: String,
@@ -254,7 +257,8 @@ struct AgentChatMessage: Codable, Identifiable, Equatable {
         reasoning: String? = nil,
         toolTraces: [AgentToolTrace],
         createdAt: Double,
-        attachmentNote: String? = nil
+        attachmentNote: String? = nil,
+        learnedMemories: [String]? = nil
     ) {
         self.id = id
         self.role = role
@@ -263,6 +267,7 @@ struct AgentChatMessage: Codable, Identifiable, Equatable {
         self.toolTraces = toolTraces
         self.createdAt = createdAt
         self.attachmentNote = attachmentNote
+        self.learnedMemories = learnedMemories
     }
 }
 

@@ -112,6 +112,78 @@ final class InkordAgentController: ObservableObject {
         hasConfiguredKey = !KeychainAgentKeyStore.load().isEmpty
     }
 
+    /// Lossless chronological merge of legacy multi-conversation arrays into one continuous Main Stream.
+    static func mergeConversationsIntoSingleStream(
+        _ loaded: [AgentConversation]
+    ) -> (conversation: AgentConversation, archivedSummaries: [(topic: String, summary: String, day: String)]) {
+        let now = Date().timeIntervalSince1970
+        let nonEmpty = loaded.filter { !$0.messages.isEmpty || !($0.compactedSummary ?? "").isEmpty }
+        guard !nonEmpty.isEmpty else {
+            let first = loaded.first
+            return (
+                AgentConversation(
+                    id: "main_stream",
+                    title: "小墨主线",
+                    messages: [],
+                    createdAt: first?.createdAt ?? now,
+                    updatedAt: first?.updatedAt ?? now,
+                    thinkingLevel: first?.thinkingLevel
+                ),
+                []
+            )
+        }
+        if loaded.count == 1, let only = loaded.first, only.id == "main_stream" {
+            return (only, [])
+        }
+        let ordered = nonEmpty.sorted { a, b in
+            let ta = a.messages.first?.createdAt ?? a.createdAt
+            let tb = b.messages.first?.createdAt ?? b.createdAt
+            return ta < tb
+        }
+        var merged: [AgentChatMessage] = []
+        var archived: [(topic: String, summary: String, day: String)] = []
+        for (idx, conv) in ordered.enumerated() {
+            if let sum = conv.compactedSummary?.trimmingCharacters(in: .whitespacesAndNewlines), !sum.isEmpty {
+                let ts = conv.messages.first?.createdAt ?? conv.updatedAt
+                archived.append((
+                    topic: conv.title.isEmpty ? "历史话题" : conv.title,
+                    summary: sum,
+                    day: InkordFmt.todayString(Date(timeIntervalSince1970: ts))
+                ))
+            }
+            guard !conv.messages.isEmpty else { continue }
+            if idx > 0 && !merged.isEmpty && merged.last?.role != "divider" {
+                let divTs = conv.messages.first?.createdAt ?? conv.createdAt
+                let label = (conv.title.isEmpty || conv.title == "新对话") ? "历史话题" : conv.title
+                merged.append(AgentChatMessage(
+                    id: "div_merge_\(conv.id.prefix(8))",
+                    role: "divider",
+                    text: "归并话题 · \(label)",
+                    reasoning: nil,
+                    toolTraces: [],
+                    createdAt: max(0, divTs - 0.1)
+                ))
+            }
+            merged.append(contentsOf: conv.messages)
+        }
+        let keepMsgs = Array(merged.suffix(400))
+        let latestConv = ordered.last
+        let created = keepMsgs.first?.createdAt ?? ordered.first?.createdAt ?? now
+        let updated = keepMsgs.last?.createdAt ?? latestConv?.updatedAt ?? now
+        let unified = AgentConversation(
+            id: "main_stream",
+            title: "小墨主线",
+            messages: keepMsgs,
+            createdAt: created,
+            updatedAt: updated,
+            thinkingLevel: latestConv?.thinkingLevel,
+            compactedSummary: nil,
+            compactedBeforeCount: max(0, keepMsgs.count - 20),
+            lastPromptTokens: nil
+        )
+        return (unified, archived)
+    }
+
     func loadPersisted() {
         if let u = settingsURL, let d = try? Data(contentsOf: u),
            let s = try? JSONDecoder().decode(AgentSettings.self, from: d) {
@@ -119,20 +191,27 @@ final class InkordAgentController: ObservableObject {
         }
         if let u = sessionsURL, let d = try? Data(contentsOf: u),
            let loaded = try? JSONDecoder().decode([AgentConversation].self, from: d), !loaded.isEmpty {
-            conversations = loaded.sorted { $0.updatedAt > $1.updatedAt }
-            activeConversationId = conversations[0].id
-            messages = conversations[0].messages
+            let needsMerge = loaded.count > 1 || loaded.first?.id != "main_stream"
+            let result = Self.mergeConversationsIntoSingleStream(loaded)
+            conversations = [result.conversation]
+            activeConversationId = result.conversation.id
+            messages = result.conversation.messages
+            if needsMerge {
+                for arc in result.archivedSummaries {
+                    AgentEpisodeStore.shared.add(AgentEpisodeCard(day: arc.day, topic: arc.topic, summary: arc.summary))
+                }
+                persistConversations()
+            }
             return
         }
-        // Migrate legacy single-conversation history cleanly
+        // Migrate legacy single-conversation history cleanly into main_stream
         let now = Date().timeIntervalSince1970
         var legacyMsgs: [AgentChatMessage] = []
         if let u = legacyChatURL, let d = try? Data(contentsOf: u),
            let m = try? JSONDecoder().decode([AgentChatMessage].self, from: d) {
             legacyMsgs = m
         }
-        let firstTitle = legacyMsgs.first(where: { $0.role == "user" }).map { Self.inferTitle(from: $0.text) } ?? "新对话"
-        let initial = AgentConversation(id: UUID().uuidString, title: firstTitle, messages: legacyMsgs, createdAt: now, updatedAt: now)
+        let initial = AgentConversation(id: "main_stream", title: "小墨主线", messages: Array(legacyMsgs.suffix(400)), createdAt: now, updatedAt: now)
         conversations = [initial]
         activeConversationId = initial.id
         messages = initial.messages
@@ -152,53 +231,69 @@ final class InkordAgentController: ObservableObject {
 
     private func syncActiveConversationAndSave() {
         let now = Date().timeIntervalSince1970
-        let trimmedMsgs = Array(messages.suffix(80))
+        let trimmedMsgs = Array(messages.suffix(400))
         if let idx = conversations.firstIndex(where: { $0.id == activeConversationId }) {
+            let overflow = max(0, messages.count - trimmedMsgs.count)
             conversations[idx].messages = trimmedMsgs
             conversations[idx].updatedAt = now
-            if (conversations[idx].title == "新对话" || conversations[idx].title.isEmpty),
-               let firstUser = trimmedMsgs.first(where: { $0.role == "user" }) {
-                conversations[idx].title = Self.inferTitle(from: firstUser.text)
+            if overflow > 0, let prev = conversations[idx].compactedBeforeCount {
+                conversations[idx].compactedBeforeCount = max(0, prev - overflow)
             }
         } else {
-            let title = trimmedMsgs.first(where: { $0.role == "user" }).map { Self.inferTitle(from: $0.text) } ?? "新对话"
-            let conv = AgentConversation(id: UUID().uuidString, title: title, messages: trimmedMsgs, createdAt: now, updatedAt: now)
-            conversations.insert(conv, at: 0)
+            let conv = AgentConversation(id: "main_stream", title: "小墨主线", messages: trimmedMsgs, createdAt: now, updatedAt: now)
+            conversations = [conv]
             activeConversationId = conv.id
         }
-        conversations.sort { $0.updatedAt > $1.updatedAt }
         persistConversations()
     }
 
     private func persistConversations() {
         guard let u = sessionsURL else { return }
         try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard let d = try? JSONEncoder().encode(Array(conversations.prefix(40))) else { return }
+        guard let d = try? JSONEncoder().encode(Array(conversations.prefix(1))) else { return }
         try? d.write(to: u, options: .atomic)
     }
 
-    @discardableResult
-    func createNewConversation(title: String = "新对话") -> AgentConversation {
+    /// Inserts a topic divider into the single continuous stream and archives prior working turns into an L2 Episode Card.
+    func startNewTopic(label: String? = nil) {
         stopRunning()
-        // If current active conversation is already completely empty, reuse it cleanly
-        if let cur = conversations.first(where: { $0.id == activeConversationId }), cur.messages.isEmpty {
-            return cur
+        guard let idx = conversations.firstIndex(where: { $0.id == activeConversationId }) else { return }
+        if messages.isEmpty || messages.last?.role == "divider" {
+            engine?.showToast("当前已是全新话题起点")
+            return
         }
+        let startFrom = min(messages.count, max(0, conversations[idx].compactedBeforeCount ?? 0))
+        let unarchived = messages[startFrom...].filter { $0.role != "divider" && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let now = Date().timeIntervalSince1970
-        let conv = AgentConversation(
-            id: UUID().uuidString,
-            title: title,
-            messages: [],
-            createdAt: now,
-            updatedAt: now,
-            thinkingLevel: settings.defaultThinkingLevel
-        )
-        conversations.insert(conv, at: 0)
-        activeConversationId = conv.id
-        messages = []
+        let hm = InkordFmt.hmString(Date(timeIntervalSince1970: now))
+        let divText = label?.isEmpty == false ? label! : "新话题 · \(hm)"
+        messages.append(AgentChatMessage(
+            id: "div_\(UUID().uuidString.prefix(8))",
+            role: "divider",
+            text: divText,
+            reasoning: nil,
+            toolTraces: [],
+            createdAt: now
+        ))
+        conversations[idx].compactedSummary = nil
+        conversations[idx].compactedBeforeCount = messages.count
+        conversations[idx].lastPromptTokens = nil
         latestAttachedImageData = nil
-        persistConversations()
-        return conv
+        syncActiveConversationAndSave()
+        engine?.showToast("已开启新话题，之前内容自动沉淀至小墨纪要")
+
+        if unarchived.count >= 2 {
+            let captured = Array(unarchived)
+            Task { [weak self] in
+                await self?.archiveSliceIntoEpisode(captured)
+            }
+        }
+    }
+
+    @discardableResult
+    func createNewConversation(title: String = "新话题") -> AgentConversation {
+        startNewTopic(label: title == "新对话" ? nil : title)
+        return conversations.first ?? AgentConversation(id: "main_stream", title: "小墨主线", messages: messages, createdAt: Date().timeIntervalSince1970, updatedAt: Date().timeIntervalSince1970)
     }
 
     func selectConversation(id: String) {
@@ -474,7 +569,131 @@ final class InkordAgentController: ObservableObject {
             conversations[idx].compactedBeforeCount = splitPoint
             conversations[idx].lastPromptTokens = nil
             persistConversations()
-            engine?.showToast(manual ? "已将前 \(splitPoint) 条对话压缩为摘要" : "上下文超过 80%，已自动压缩早期对话")
+            let topic = sliceToCompact.first(where: { $0.role == "user" }).map { Self.inferTitle(from: $0.text) } ?? "对话纪要"
+            AgentEpisodeStore.shared.add(AgentEpisodeCard(
+                day: InkordFmt.todayString(),
+                topic: topic,
+                summary: String(summarized.prefix(360))
+            ))
+            engine?.showToast(manual ? "已将前 \(splitPoint) 条对话压缩并存入情景纪要" : "上下文超过 70%，已自动归档至情景纪要")
+        }
+    }
+
+    private func archiveSliceIntoEpisode(_ slice: [AgentChatMessage]) async {
+        guard !slice.isEmpty else { return }
+        let fallbackTopic = slice.first(where: { $0.role == "user" }).map { Self.inferTitle(from: $0.text) } ?? "日常对话"
+        let transcript = slice.suffix(16).map { m in
+            "\(m.role == "user" ? "用户" : "小墨")：\(String(m.text.prefix(400)))"
+        }.joined(separator: "\n")
+
+        let apiKey = KeychainAgentKeyStore.load()
+        if !apiKey.isEmpty {
+            let urlStr = settings.provider == .customOpenAI ? settings.customBaseURL : settings.provider.defaultEndpoint
+            let modelName = settings.model.isEmpty ? settings.provider.defaultModel : settings.model
+            if let url = URL(string: urlStr), url.scheme?.lowercased() == "https" {
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.timeoutInterval = 25
+                req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                let body: [String: Any] = [
+                    "model": modelName,
+                    "messages": [
+                        ["role": "system", "content": "请将这段对话提炼为 JSON 对象（仅输出合法 JSON，不要 markdown 代码块）：{\"topic\":\"不超过14字主题\",\"summary\":\"不超过120字核心摘要\",\"decisions\":[\"最多3条结论或决定\"],\"openTodos\":[\"最多3条未完事项\"]}"],
+                        ["role": "user", "content": String(transcript.prefix(8000))]
+                    ],
+                    "stream": false
+                ]
+                req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+                if let (data, resp) = try? await session.data(for: req),
+                   (resp as? HTTPURLResponse)?.statusCode == 200,
+                   let decoded = try? JSONDecoder().decode(WireChatResponse.self, from: data),
+                   let raw = decoded.choices?.first?.message?.content {
+                    let clean = AgentStreamHelpers.splitThinkTags(raw).answer
+                    if let sIdx = clean.firstIndex(of: "{"), let eIdx = clean.lastIndex(of: "}"), sIdx <= eIdx,
+                       let jsonData = String(clean[sIdx...eIdx]).data(using: .utf8),
+                       let obj = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any] {
+                        let topic = (obj["topic"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let summary = (obj["summary"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let decisions = (obj["decisions"] as? [String]) ?? []
+                        let todos = (obj["openTodos"] as? [String]) ?? []
+                        if let summary, !summary.isEmpty {
+                            AgentEpisodeStore.shared.add(AgentEpisodeCard(
+                                day: InkordFmt.todayString(),
+                                topic: (topic?.isEmpty == false ? topic! : fallbackTopic),
+                                summary: String(summary.prefix(240)),
+                                decisions: Array(decisions.prefix(3)),
+                                openTodos: Array(todos.prefix(3))
+                            ))
+                            return
+                        }
+                    }
+                }
+            }
+        }
+        let fallbackSummary = slice.prefix(4).map { m in
+            "\(m.role == "user" ? "问" : "答")：\(String(m.text.replacingOccurrences(of: "\n", with: " ").prefix(56)))"
+        }.joined(separator: "；")
+        AgentEpisodeStore.shared.add(AgentEpisodeCard(
+            day: InkordFmt.todayString(),
+            topic: fallbackTopic,
+            summary: String(fallbackSummary.prefix(240))
+        ))
+    }
+
+    private func extractMemoriesInBackground(userText: String, assistantText: String, assistantMsgId: String) async {
+        let cleanUser = userText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard cleanUser.count >= 8, !cleanUser.hasPrefix("/") else { return }
+        let apiKey = KeychainAgentKeyStore.load()
+        guard !apiKey.isEmpty else { return }
+        let urlStr = settings.provider == .customOpenAI ? settings.customBaseURL : settings.provider.defaultEndpoint
+        let modelName = settings.model.isEmpty ? settings.provider.defaultModel : settings.model
+        guard let url = URL(string: urlStr), url.scheme?.lowercased() == "https" else { return }
+
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 22
+        req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let sys = """
+        你是私人助理的后台记忆抽取器。仅当用户明确透露了长期有效的个人档案、偏好、正在推进的项目、重要人际信息或明确工作规则时，提取 0~2 条极简记忆。
+        临时寒暄、一次性查询、单次任务指令必须返回空数组 []。
+        严格只输出 JSON 数组，不要解释或代码块：[{"category":"档案|偏好|项目|人际|规则","content":"一句话事实","replaces":"可选旧偏好关键词"}]
+        """
+        let userTurn = "用户：\(String(cleanUser.prefix(1200)))\n小墨：\(String(assistantText.prefix(800)))"
+        let body: [String: Any] = [
+            "model": modelName,
+            "messages": [
+                ["role": "system", "content": sys],
+                ["role": "user", "content": userTurn]
+            ],
+            "temperature": 0.1,
+            "stream": false
+        ]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (data, resp) = try? await session.data(for: req),
+              (resp as? HTTPURLResponse)?.statusCode == 200,
+              let decoded = try? JSONDecoder().decode(WireChatResponse.self, from: data),
+              let raw = decoded.choices?.first?.message?.content else { return }
+        let clean = AgentStreamHelpers.splitThinkTags(raw).answer
+        guard let sIdx = clean.firstIndex(of: "["), let eIdx = clean.lastIndex(of: "]"), sIdx <= eIdx,
+              let arrData = String(clean[sIdx...eIdx]).data(using: .utf8),
+              let arr = try? JSONSerialization.jsonObject(with: arrData) as? [[String: Any]] else { return }
+
+        var savedLabels: [String] = []
+        for entry in arr.prefix(2) {
+            guard let content = (entry["content"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  content.count >= 4 else { continue }
+            let cat = (entry["category"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "偏好"
+            let rep = (entry["replaces"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let item = AgentMemoryStore.shared.upsert(category: cat, content: content, source: "auto", replaces: rep) {
+                savedLabels.append("[\(item.category)] \(String(item.content.prefix(28)))")
+            }
+        }
+        if !savedLabels.isEmpty, let msgIdx = messages.firstIndex(where: { $0.id == assistantMsgId }) {
+            let existing = messages[msgIdx].learnedMemories ?? []
+            messages[msgIdx].learnedMemories = Array(NSOrderedSet(array: existing + savedLabels)) as? [String] ?? savedLabels
+            syncActiveConversationAndSave()
         }
     }
 
@@ -502,7 +721,12 @@ final class InkordAgentController: ObservableObject {
         let trimmed = userText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (!trimmed.isEmpty || imageData != nil), !isRunning else { return }
 
-        // OpenMinis-style `/thinking [level]` local slash command (zero tokens, immediate per-session switch)
+        // OpenMinis-style `/compact`, `/new`, `/thinking [level]` local slash commands
+        if imageData == nil && trimmed.lowercased() == "/new" {
+            startNewTopic()
+            return
+        }
+
         if imageData == nil && trimmed.lowercased() == "/compact" {
             activeTask = Task { [weak self] in
                 await self?.compactActiveConversation(manual: true)
@@ -589,13 +813,14 @@ final class InkordAgentController: ObservableObject {
         )
     }
 
-    private func buildSystemPrompt() -> String {
+    private func buildSystemPrompt(forQuery query: String = "") -> String {
         let day = InkordFmt.todayString()
         let wk = InkordFmt.weekdayShort(day: day)
         let accounts = engine?.snapshot.accounts.map(\.name).joined(separator: "、") ?? "微信、支付宝、银行卡、现金、信用卡"
         let expCats = engine?.snapshot.categories.filter { $0.kind == "expense" && !$0.isSubcategory }.map(\.name).joined(separator: "、") ?? "餐饮、交通、生活、住房"
         let wikiCount = engine?.wikiStore.notes.count ?? 0
-        let memoryBlock = AgentMemoryStore.shared.promptInjectionBlock()
+        let memoryBlock = AgentMemoryStore.shared.promptInjectionBlock(forQuery: query)
+        let episodeBlock = AgentEpisodeStore.shared.recentPromptBlock(limit: 3)
         let skillBlock = AgentSkillStore.shared.promptInjectionBlock()
         let mcpToolsCount = MCPClientManager.shared.allEnabledTools.count
         let mcpNote = mcpToolsCount > 0 ? "\n- 已连接外部 MCP 工具：当前共有 \(mcpToolsCount) 个外部 MCP 工具（名称以 `mcp__` 开头）可直接调用。" : ""
@@ -639,9 +864,10 @@ final class InkordAgentController: ObservableObject {
         - 原生系统联动与技能系统：`skill_list`/`skill_read`/`skill_save`/`skill_toggle` 管理 `SKILL.md` 技能包；`clipboard_read`/`clipboard_write` 读写剪贴板；`contacts_search` 查通讯录；`shortcut_run` 触发 iPhone 快捷指令；`device_status` 查设备电量与时间。\(mcpNote)
         当前北京时间：\(day) \(wk)。
         已有账户：\(accounts)。
-        常用支出分类：\(expCats)。\(memoryBlock)\(skillBlock)
+        常用支出分类：\(expCats)。\(memoryBlock)\(episodeBlock)\(skillBlock)
         \(KitchenRecipeTemplate.promptRuleBlock)
         规则：
+        - 你运行在「单一无限主对话流」与三层记忆系统上：遇到用户提及“之前/上周/以前聊过的方案或数据”，主动调用 `memory_recall(query)` 精准回溯历史纪要与消息片段，不要凭空猜测。
         - 当用户发了菜品图片并让你加进小厨房、更新菜谱或换封面时，**务必在 `kitchen_upsert_dish` 中传 `useAttachedPhoto: true`（或调用 `image_attach_to_kitchen`）**，不要说“没能读到图片所以没设封面”！
         - 当用户让你在小厨房新增菜、改菜谱、写食谱或补全做法时，直接调用 `kitchen_upsert_dish` 写入小厨房，并**严格按上方通用食谱模版的 5 个固定二级标题和表格格式书写 `recipe`**，不要每次换格式！
         - 当用户明确说出长期偏好或固定习惯（例如“以后默认用日用卡”“我不吃香菜”“以后查芯片手册先给结论”），主动调用 `memory_save` 记下。
@@ -709,14 +935,19 @@ final class InkordAgentController: ObservableObject {
             }
         }
 
-        // Auto-compact older history into a structured summary if context usage crosses 80%
-        if currentContextUsage.ratio >= 0.80 && messages.count >= 8 {
+        // Auto-compact older history into an L2 Episode Card if context usage crosses 70%
+        if currentContextUsage.ratio >= 0.70 && messages.count >= 8 {
             await compactActiveConversation(manual: false)
         }
 
         let activeConv = conversations.first(where: { $0.id == activeConversationId })
+        let allWithoutLive = messages.filter { $0.id != assistantMsgId }
+        let startIdx = min(allWithoutLive.count, max(0, activeConv?.compactedBeforeCount ?? 0))
+        let history = Array(allWithoutLive[startIdx...].filter { $0.role != "divider" }.suffix(20))
+        let latestUserText = history.last(where: { $0.role == "user" })?.text ?? ""
+
         var wireMessages: [[String: Any]] = [
-            ["role": "system", "content": buildSystemPrompt()]
+            ["role": "system", "content": buildSystemPrompt(forQuery: latestUserText)]
         ]
         if let sum = activeConv?.compactedSummary, !sum.isEmpty {
             wireMessages.append([
@@ -724,10 +955,6 @@ final class InkordAgentController: ObservableObject {
                 "content": "【早期对话压缩摘要（已保留关键事实、决定与引用）】\n\(sum)"
             ])
         }
-        // Exclude the empty live assistant placeholder at the end; only send messages after compaction point
-        let allWithoutLive = messages.filter { $0.id != assistantMsgId }
-        let startIdx = min(allWithoutLive.count, max(0, activeConv?.compactedBeforeCount ?? 0))
-        let history = Array(allWithoutLive[startIdx...].suffix(20))
         for (idx, m) in history.enumerated() {
             let isLatestUser = (idx == history.count - 1 && m.role == "user")
             if isLatestUser && attachedImageForTurn != nil {
@@ -812,12 +1039,20 @@ final class InkordAgentController: ObservableObject {
             let calls = reply.tool_calls ?? []
             if calls.isEmpty {
                 let finalAnswer = splitFinal.answer.trimmingCharacters(in: .whitespacesAndNewlines)
+                let resolvedText = finalAnswer.isEmpty ? "已完成操作。" : finalAnswer
                 updateLiveMessage(
                     id: assistantMsgId,
-                    text: finalAnswer.isEmpty ? "已完成操作。" : finalAnswer,
+                    text: resolvedText,
                     reasoning: settings.showThinkingProcess ? accumulatedReasoning : "",
                     traces: traces
                 )
+                if !latestUserText.isEmpty {
+                    let uSnap = latestUserText
+                    let aSnap = resolvedText
+                    Task { [weak self] in
+                        await self?.extractMemoriesInBackground(userText: uSnap, assistantText: aSnap, assistantMsgId: assistantMsgId)
+                    }
+                }
                 return
             }
 
@@ -1631,8 +1866,9 @@ final class InkordAgentController: ObservableObject {
         case "memory_save":
             let cat = (args["category"] as? String) ?? "偏好"
             let content = (args["content"] as? String) ?? ""
-            if let saved = AgentMemoryStore.shared.upsert(category: cat, content: content) {
-                engine.showToast("已记住偏好：\(String(saved.content.prefix(24)))")
+            let replaces = args["replaces"] as? String
+            if let saved = AgentMemoryStore.shared.upsert(category: cat, content: content, source: "tool", replaces: replaces) {
+                engine.showToast("已记住：\(String(saved.content.prefix(24)))")
                 return (true, toJSON(["ok": true, "id": saved.id, "category": saved.category, "content": saved.content]))
             }
             return (false, #"{"error":"记忆内容不能为空"}"#)
@@ -1642,6 +1878,44 @@ final class InkordAgentController: ObservableObject {
             let removed = AgentMemoryStore.shared.deleteMatching(keyword: kw)
             if removed > 0 { engine.showToast("已清理 \(removed) 条长期记忆") }
             return (true, toJSON(["ok": true, "removed": removed]))
+
+        case "memory_recall":
+            let query = ((args["query"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let limit = min(10, max(1, (args["limit"] as? Int) ?? 5))
+            let eps = AgentEpisodeStore.shared.recall(query: query, limit: limit).map { ep -> [String: Any] in
+                [
+                    "day": ep.day,
+                    "topic": ep.topic,
+                    "summary": ep.summary,
+                    "decisions": ep.decisions,
+                    "openTodos": ep.openTodos
+                ]
+            }
+            let mems = AgentMemoryStore.shared.search(query: query, limit: limit).map { m -> [String: Any] in
+                ["id": m.id, "category": m.category, "content": m.content, "pinned": m.isPinned]
+            }
+            let toks = MemoryRelevanceScorer.tokens(from: query)
+            let matchedMsgs: [[String: Any]] = messages
+                .filter { $0.role != "divider" && !$0.text.isEmpty }
+                .map { ($0, MemoryRelevanceScorer.score(queryTokens: toks, haystack: $0.text)) }
+                .filter { $0.1 > 0 }
+                .sorted { ($0.1, $0.0.createdAt) > ($1.1, $1.0.createdAt) }
+                .prefix(limit)
+                .map { pair in
+                    let m = pair.0
+                    return [
+                        "day": InkordFmt.todayString(Date(timeIntervalSince1970: m.createdAt)),
+                        "role": m.role,
+                        "snippet": String(m.text.prefix(260))
+                    ]
+                }
+            return (true, toJSON([
+                "ok": true,
+                "query": query,
+                "episodes": eps,
+                "memories": mems,
+                "historySnippets": matchedMsgs
+            ]))
 
         case "kitchen_list_dishes":
             let catFilter = (args["category"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

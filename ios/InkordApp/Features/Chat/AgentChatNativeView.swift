@@ -5,14 +5,19 @@ import UniformTypeIdentifiers
 struct AgentChatNativeView: View {
     @ObservedObject var engine: InkordEngine
     @ObservedObject var agent: InkordAgentController
+    @ObservedObject private var memoryStore = AgentMemoryStore.shared
+    @ObservedObject private var episodeStore = AgentEpisodeStore.shared
     var embedded: Bool = false
     var showEmbeddedSettings: Bool = true
     @State private var inputText = ""
     @State private var expandedReasoningIds: Set<String> = []
     @State private var showCompactedSummary = false
-    @State private var showConversationsSheet = false
-    @State private var renamingConversation: AgentConversation? = nil
-    @State private var renameTitleInput = ""
+    @State private var showBrainSheet = false
+    @State private var brainTab: Int = 0
+    @State private var showSearchBar = false
+    @State private var searchQuery = ""
+    @State private var newMemoryCat = "偏好"
+    @State private var newMemoryText = ""
     @State private var pickedPhotoItem: PhotosPickerItem? = nil
     @State private var attachedImageData: Data? = nil
     @State private var attachedPreviewImage: UIImage? = nil
@@ -160,15 +165,14 @@ struct AgentChatNativeView: View {
                 ToolbarItem(placement: .principal) {
                     Button {
                         isComposerFocused = false
-                        showConversationsSheet = true
+                        showBrainSheet = true
                     } label: {
                         HStack(spacing: 4) {
-                            Text(agent.messages.isEmpty ? "墨序 AI" : agent.activeConversationTitle)
+                            Text("小墨")
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.down")
-                                .font(.caption2.weight(.semibold))
+                            Text("· \(memoryStore.items.count)记忆")
+                                .font(.caption2.weight(.medium))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -177,27 +181,29 @@ struct AgentChatNativeView: View {
 
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
-                        isComposerFocused = false
-                        showConversationsSheet = true
+                        withAnimation(.easeInOut(duration: 0.18)) { showSearchBar.toggle() }
+                        if !showSearchBar { searchQuery = "" }
                     } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "bubble.left.and.bubble.right")
-                            if agent.conversations.count > 1 {
-                                Text("\(agent.conversations.count)")
-                                    .font(.caption2.bold().monospacedDigit())
-                            }
-                        }
+                        Image(systemName: "magnifyingglass")
                     }
-                    .accessibilityLabel("对话列表")
+                    .accessibilityLabel("搜索对话")
 
                     Button {
                         isComposerFocused = false
                         expandedReasoningIds.removeAll()
-                        _ = agent.createNewConversation()
+                        agent.startNewTopic()
                     } label: {
-                        Image(systemName: "square.and.pencil")
+                        Image(systemName: "plus.rectangle.on.rectangle")
                     }
-                    .accessibilityLabel("新建对话")
+                    .accessibilityLabel("开启新话题")
+
+                    Button {
+                        isComposerFocused = false
+                        showBrainSheet = true
+                    } label: {
+                        Image(systemName: "brain.head.profile")
+                    }
+                    .accessibilityLabel("小墨大脑")
 
                     Button {
                         isComposerFocused = false
@@ -212,156 +218,252 @@ struct AgentChatNativeView: View {
             .onChange(of: engine.studioPanel) { _, panel in
                 if embedded && panel != nil && panel != .chat { isComposerFocused = false }
             }
-            .sheet(isPresented: $showConversationsSheet) {
-                conversationsDrawerSheet
+            .sheet(isPresented: $showBrainSheet) {
+                xiaomoBrainSheet
             }
         }
     }
 
     private var embeddedHeader: some View {
-        HStack(spacing: 6) {
-            Button {
-                isComposerFocused = false
-                if engine.studioPanel == .chat { engine.closeStudioPanel() }
-                else { engine.openStudioPanel(.chat) }
-            } label: {
-                Image(systemName: isExpandedChat ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    .font(.caption.weight(.bold))
-                    .frame(width: 38, height: 38)
-            }
-            .accessibilityLabel(isExpandedChat ? "显示工作室" : "全屏展开对话")
-            Button {
-                isComposerFocused = false
-                showConversationsSheet = true
-            } label: {
-                HStack(spacing: 7) {
-                    StudioGlyph(kind: "ai", size: 22)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("小墨").font(.subheadline.weight(.bold))
-                        Text(agent.isRunning ? "正在处理任务" : (!agent.messages.isEmpty ? agent.activeConversationTitle : "同屏直聊 · 随时吩咐"))
-                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Button {
+                    isComposerFocused = false
+                    if engine.studioPanel == .chat { engine.closeStudioPanel() }
+                    else { engine.openStudioPanel(.chat) }
+                } label: {
+                    Image(systemName: isExpandedChat ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.caption.weight(.bold))
+                        .frame(width: 36, height: 36)
+                }
+                .accessibilityLabel(isExpandedChat ? "显示工作室" : "全屏展开对话")
+                Button {
+                    isComposerFocused = false
+                    showBrainSheet = true
+                } label: {
+                    HStack(spacing: 7) {
+                        StudioGlyph(kind: "ai", size: 22)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("小墨").font(.subheadline.weight(.bold))
+                            let brainStat = "\(memoryStore.items.count) 记忆 · \(episodeStore.episodes.count) 纪要"
+                            Text(agent.isRunning ? "正在处理任务" : (memoryStore.items.isEmpty && episodeStore.episodes.isEmpty ? "单一主线 · 同屏直聊" : brainStat))
+                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
-                    Image(systemName: "chevron.down").font(.caption2).foregroundStyle(.secondary)
+                    .frame(minHeight: 36)
                 }
-                .frame(minHeight: 38)
+                .accessibilityLabel("打开小墨大脑")
+                Spacer(minLength: 4)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { showSearchBar.toggle() }
+                    if !showSearchBar { searchQuery = "" }
+                } label: {
+                    Image(systemName: showSearchBar ? "xmark.circle" : "magnifyingglass")
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 34, height: 36)
+                }
+                .accessibilityLabel("搜索聊天记录")
+                Button {
+                    isComposerFocused = false
+                    expandedReasoningIds.removeAll()
+                    agent.startNewTopic()
+                } label: {
+                    Image(systemName: "plus.rectangle.on.rectangle")
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 34, height: 36)
+                }
+                .accessibilityLabel("开启新话题")
+                Button {
+                    isComposerFocused = false
+                    showBrainSheet = true
+                } label: {
+                    Image(systemName: "brain.head.profile")
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 34, height: 36)
+                }
+                .accessibilityLabel("小墨大脑")
+                if showEmbeddedSettings {
+                    Button { isComposerFocused = false; engine.openGlobalSettings() } label: {
+                        Image(systemName: "gearshape").font(.subheadline).frame(width: 34, height: 36)
+                    }
+                    .accessibilityLabel("全局设置")
+                }
             }
-            .accessibilityLabel("切换对话")
-            Spacer(minLength: 4)
-            Button {
-                isComposerFocused = false
-                expandedReasoningIds.removeAll()
-                _ = agent.createNewConversation()
-            } label: { Image(systemName: "square.and.pencil").font(.subheadline).frame(width: 38, height: 38) }
-            .accessibilityLabel("新建对话")
-            if showEmbeddedSettings {
-                Button { isComposerFocused = false; engine.openGlobalSettings() } label: {
-                    Image(systemName: "gearshape").font(.subheadline).frame(width: 38, height: 38)
+            .buttonStyle(.plain)
+            .padding(.horizontal, 6)
+            .background(Color.studioInset)
+
+            if showSearchBar {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.caption).foregroundStyle(.secondary)
+                    TextField("搜索小墨聊天主线…", text: $searchQuery)
+                        .font(.caption)
+                        .textFieldStyle(.plain)
+                    if !searchQuery.isEmpty {
+                        Button { searchQuery = "" } label: {
+                            Image(systemName: "xmark.circle.fill").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .accessibilityLabel("全局设置")
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.studioPanel)
             }
         }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 8)
-        .background(Color.studioInset)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.studioEdge).frame(height: 2).allowsHitTesting(false) }
     }
 
-    // MARK: - Multi-Conversation Manager Sheet
+    // MARK: - Xiaomo Brain Sheet (L3 Semantic Memory + L2 Episodic Timeline + L1 Context)
 
-    private var conversationsDrawerSheet: some View {
+    private var xiaomoBrainSheet: some View {
         NavigationStack {
-            List {
-                Section {
-                    Button {
-                        expandedReasoningIds.removeAll()
-                        _ = agent.createNewConversation()
-                        showConversationsSheet = false
-                    } label: {
-                        Label("新建对话", systemImage: "plus.bubble.fill")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                }
+            VStack(spacing: 0) {
+                StudioSegmented(selection: $brainTab, choices: [
+                    (0, "长期记忆 (\(memoryStore.items.count))"),
+                    (1, "情景纪要 (\(episodeStore.episodes.count))"),
+                    (2, "上下文")
+                ])
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
 
-                Section("全部对话 (\(agent.conversations.count))") {
-                    ForEach(agent.conversations) { conv in
-                        let isActive = conv.id == agent.activeConversationId
-                        Button {
-                            expandedReasoningIds.removeAll()
-                            agent.selectConversation(id: conv.id)
-                            showConversationsSheet = false
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: isActive ? "checkmark.circle.fill" : "bubble.left")
-                                    .font(.subheadline)
-                                    .foregroundStyle(isActive ? Color.primary : Color.secondary)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack {
-                                        Text(conv.title)
-                                            .font(.subheadline.weight(isActive ? .bold : .medium))
-                                            .foregroundStyle(.primary)
-                                            .lineLimit(1)
-                                        Spacer()
-                                        Text(shortTimestamp(conv.updatedAt))
-                                            .font(.caption2.monospacedDigit())
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    let preview = conv.messages.last?.text
-                                        .replacingOccurrences(of: "\n", with: " ")
-                                        .trimmingCharacters(in: .whitespacesAndNewlines) ?? "空白对话"
-                                    Text(preview.isEmpty ? "空白对话" : preview)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                if brainTab == 0 {
+                    List {
+                        Section("新增长期记忆（L3 档案）") {
+                            Picker("类别", selection: $newMemoryCat) {
+                                ForEach(["档案", "偏好", "项目", "人际", "规则", "记账", "饮食", "习惯"], id: \.self) { c in
+                                    Text(c).tag(c)
                                 }
                             }
-                            .padding(.vertical, 2)
-                        }
-                        .contextMenu {
-                            Button {
-                                renamingConversation = conv
-                                renameTitleInput = conv.title
-                            } label: {
-                                Label("重命名对话", systemImage: "pencil")
-                            }
-                            Button(role: .destructive) {
-                                agent.deleteConversation(id: conv.id)
-                            } label: {
-                                Label("删除对话", systemImage: "trash")
+                            .pickerStyle(.menu)
+                            HStack(spacing: 8) {
+                                TextField("例：查芯片手册先给结论与寄存器表", text: $newMemoryText)
+                                Button("记住") {
+                                    if AgentMemoryStore.shared.upsert(category: newMemoryCat, content: newMemoryText, source: "manual") != nil {
+                                        newMemoryText = ""
+                                    }
+                                }
+                                .disabled(newMemoryText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             }
                         }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                agent.deleteConversation(id: conv.id)
-                            } label: {
-                                Label("删除", systemImage: "trash")
+
+                        Section("已记住（置顶与规则常驻注入，其余按话题动态召回）") {
+                            if memoryStore.items.isEmpty {
+                                Text("暂无长期记忆。聊天中提及偏好、项目或规则时，小墨会在后台自动记住。")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                ForEach(memoryStore.items) { item in
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Button {
+                                            AgentMemoryStore.shared.togglePin(id: item.id)
+                                        } label: {
+                                            Image(systemName: item.isPinned ? "pin.fill" : "pin")
+                                                .font(.caption)
+                                                .foregroundStyle(item.isPinned ? Color.studioAccent : .secondary)
+                                        }
+                                        .buttonStyle(.plain)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            HStack(spacing: 6) {
+                                                Text(item.category)
+                                                    .font(.caption2.weight(.bold))
+                                                    .foregroundStyle(Color.studioAccent)
+                                                if item.source == "auto" {
+                                                    Text("自动抽取")
+                                                        .font(.caption2)
+                                                        .foregroundStyle(.secondary)
+                                                }
+                                            }
+                                            Text(item.content).font(.subheadline)
+                                        }
+                                    }
+                                    .swipeActions(edge: .trailing) {
+                                        Button(role: .destructive) {
+                                            AgentMemoryStore.shared.delete(id: item.id)
+                                        } label: { Label("删除", systemImage: "trash") }
+                                    }
+                                }
                             }
                         }
                     }
+                    .listStyle(.insetGrouped)
+                    .scrollContentBackground(.hidden)
+                } else if brainTab == 1 {
+                    List {
+                        if episodeStore.episodes.isEmpty {
+                            Text("暂无情景纪要。开启新话题或上下文自动压缩时，小墨会把关键结论沉淀为纪要卡供随时回忆。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            ForEach(episodeStore.episodes) { ep in
+                                VStack(alignment: .leading, spacing: 5) {
+                                    HStack {
+                                        Text(ep.topic).font(.subheadline.weight(.bold))
+                                        Spacer()
+                                        Text(ep.day).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                                    }
+                                    Text(ep.summary).font(.caption).foregroundStyle(.primary)
+                                    if !ep.decisions.isEmpty {
+                                        Text("结论：" + ep.decisions.joined(separator: " · "))
+                                            .font(.caption2)
+                                            .foregroundStyle(Color.studioAccent)
+                                    }
+                                }
+                                .padding(.vertical, 3)
+                                .swipeActions(edge: .trailing) {
+                                    Button(role: .destructive) {
+                                        AgentEpisodeStore.shared.delete(id: ep.id)
+                                    } label: { Label("删除", systemImage: "trash") }
+                                }
+                            }
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                    .scrollContentBackground(.hidden)
+                } else {
+                    List {
+                        Section("L1 工作记忆状态") {
+                            let usage = agent.currentContextUsage
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text("当前上下文占用")
+                                    Spacer()
+                                    Text(usage.shortLabel).font(.caption.monospacedDigit()).foregroundStyle(usage.tintColor)
+                                }
+                                ProgressView(value: usage.ratio)
+                                    .tint(usage.tintColor)
+                                Text("主线共沉淀 \(agent.messages.filter { $0.role != "divider" }.count) 条消息，L3 长期记忆 \(memoryStore.items.count) 条，L2 情景纪要 \(episodeStore.episodes.count) 篇。")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Section("上下文操作") {
+                            Button {
+                                showBrainSheet = false
+                                agent.startNewTopic()
+                            } label: {
+                                Label("开启新话题分割线（沉淀当前对话为纪要）", systemImage: "plus.rectangle.on.rectangle")
+                            }
+                            Button {
+                                showBrainSheet = false
+                                Task { await agent.compactActiveConversation(manual: true) }
+                            } label: {
+                                Label("立即压缩当前工作记忆", systemImage: "arrow.down.right.and.arrow.up.left")
+                            }
+                        }
+                    }
+                    .listStyle(.insetGrouped)
+                    .scrollContentBackground(.hidden)
                 }
             }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
             .background(Color.studioFloor)
-            .navigationTitle("墨序 AI 对话")
+            .navigationTitle("小墨大脑")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.studioPanel, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { showConversationsSheet = false }
-                }
-            }
-            .alert("重命名对话", isPresented: Binding(
-                get: { renamingConversation != nil },
-                set: { if !$0 { renamingConversation = nil } }
-            )) {
-                TextField("对话标题", text: $renameTitleInput)
-                Button("取消", role: .cancel) { renamingConversation = nil }
-                Button("保存") {
-                    if let c = renamingConversation {
-                        agent.renameConversation(id: c.id, title: renameTitleInput)
-                    }
-                    renamingConversation = nil
+                    Button("完成") { showBrainSheet = false }
                 }
             }
         }
@@ -403,10 +505,29 @@ struct AgentChatNativeView: View {
                     } else {
                         let compactSplit = agent.activeCompactedBeforeCount
                         let compactSummary = agent.activeCompactedSummary ?? ""
-                        ForEach(Array(agent.messages.enumerated()), id: \.element.id) { idx, msg in
-                            messageBubble(msg)
-                                .id(msg.id)
-                            if compactSplit > 0 && idx == compactSplit - 1 && !compactSummary.isEmpty {
+                        let q = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                        let visibleMessages = q.isEmpty
+                            ? agent.messages
+                            : agent.messages.filter { $0.role != "divider" && $0.text.lowercased().contains(q) }
+                        if !q.isEmpty {
+                            Text("找到 \(visibleMessages.count) 条匹配消息")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        ForEach(Array(visibleMessages.enumerated()), id: \.element.id) { idx, msg in
+                            let msgDay = InkordFmt.todayString(Date(timeIntervalSince1970: msg.createdAt))
+                            let prevDay = idx > 0 ? InkordFmt.todayString(Date(timeIntervalSince1970: visibleMessages[idx - 1].createdAt)) : ""
+                            if q.isEmpty && msgDay != prevDay {
+                                dateBanner(day: msgDay)
+                            }
+                            if msg.isTopicDivider {
+                                topicDividerRow(msg.text)
+                                    .id(msg.id)
+                            } else {
+                                messageBubble(msg)
+                                    .id(msg.id)
+                            }
+                            if q.isEmpty && compactSplit > 0 && idx == compactSplit - 1 && !compactSummary.isEmpty {
                                 compactedDividerCard(count: compactSplit, summary: compactSummary)
                             }
                         }
@@ -443,6 +564,30 @@ struct AgentChatNativeView: View {
                 proxy.scrollTo("__chat_bottom__", anchor: .bottom)
             }
         }
+    }
+
+    private func dateBanner(day: String) -> some View {
+        let today = InkordFmt.todayString()
+        let label = day == today ? "今天 · \(day)" : day
+        return Text(label)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 3)
+            .background(Color.studioInset, in: StudioPixelShape())
+            .frame(maxWidth: .infinity)
+    }
+
+    private func topicDividerRow(_ title: String) -> some View {
+        HStack(spacing: 8) {
+            Rectangle().fill(Color.studioEdge.opacity(0.6)).frame(height: 1)
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Color.studioAccent)
+                .lineLimit(1)
+            Rectangle().fill(Color.studioEdge.opacity(0.6)).frame(height: 1)
+        }
+        .padding(.vertical, 4)
     }
 
     private func compactedDividerCard(count: Int, summary: String) -> some View {
@@ -710,6 +855,32 @@ struct AgentChatNativeView: View {
                                     }
                                     .buttonStyle(.plain)
                                 }
+                            }
+                        }
+                    }
+                }
+                // 5. Auto-Learned Long-Term Memory Pills
+                if !isUser, let learned = msg.learnedMemories, !learned.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(learned, id: \.self) { memText in
+                                Button {
+                                    brainTab = 0
+                                    showBrainSheet = true
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "brain.head.profile")
+                                            .font(.caption2)
+                                        Text("已记住：\(memText)")
+                                            .font(.caption2.weight(.medium))
+                                            .lineLimit(1)
+                                    }
+                                    .foregroundStyle(Color.studioAccent)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(Color.studioInset, in: StudioPixelShape())
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                     }

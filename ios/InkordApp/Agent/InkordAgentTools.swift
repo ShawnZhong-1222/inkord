@@ -12,7 +12,7 @@ enum InkordAgentTools {
         "web_search", "web_fetch", "get_today_overview", "ledger_query",
         "reminders_list", "reminder_send_family", "reminder_family_status", "calendar_list_events", "calendar_list_marks",
         "wiki_list", "wiki_search", "wiki_outline", "wiki_read", "navigate_app",
-        "memory_save", "memory_delete",
+        "memory_save", "memory_delete", "memory_recall",
         "kitchen_list_dishes", "image_inspect_attached"
     ]
 
@@ -45,6 +45,7 @@ enum InkordAgentTools {
         case "navigate_app": return "跳转 App 页面"
         case "memory_save": return "记住长期偏好"
         case "memory_delete": return "忘记偏好记录"
+        case "memory_recall": return "回忆历史记忆与纪要"
         case "kitchen_list_dishes": return "查看小厨房菜单"
         case "kitchen_upsert_dish": return "编辑/新增小厨房菜谱"
         case "kitchen_delete_dish": return "删除小厨房菜品"
@@ -174,13 +175,18 @@ enum InkordAgentTools {
             tool("navigate_app", "打开墨序工作室指定原生功能房间，不改变业务数据", [
                 "target": prop("string", "today | reminders | calendar | ledger | wiki | kitchen | account | settings | ai")
             ], required: ["target"]),
-            tool("memory_save", "当用户明确表达长期偏好、习惯或固定规则（如默认账户、饮食禁忌、查手册风格）时，自动写入本机长期记忆卡，跨所有新对话生效", [
-                "category": prop("string", "偏好 | 记账 | 饮食 | 习惯 | 备忘"),
-                "content": prop("string", "简洁清晰的一句话偏好描述")
+            tool("memory_save", "当用户明确表达长期偏好、档案、项目进展、人际习惯或固定规则时，写入 L3 长期记忆档案（支持 replaces 自动覆盖旧冲突记忆）", [
+                "category": prop("string", "档案 | 偏好 | 项目 | 人际 | 规则 | 记账 | 饮食 | 习惯 | 备忘"),
+                "content": prop("string", "简洁清晰的一句话长期记忆"),
+                "replaces": prop("string", "可选，若新记忆替代旧偏好，填旧记忆关键词自动替换")
             ], required: ["content"]),
             tool("memory_delete", "按关键词或 ID 删除一条已失效的长期记忆", [
                 "keyword": prop("string", "要删除的记忆关键词或 ID")
             ], required: ["keyword"]),
+            tool("memory_recall", "按关键词深度回忆历史对话片段、L2 情景纪要卡与 L3 长期档案（用户提及“之前/上周/以前聊过”的内容时务必调用）", [
+                "query": prop("string", "要回忆的主题、人名、项目或关键词（必填）"),
+                "limit": prop("integer", "可选，返回条数上限 1~10，默认 5")
+            ], required: ["query"]),
             tool("kitchen_list_dishes", "查看「小厨房」完整菜单（含每道菜的 ID、菜名、分类、所需食材、完整食谱、是否收藏、是否有实拍图）以及今日餐单与心愿菜", [
                 "category": prop("string", "可选，按分类筛选（如 家常菜/荤菜/素菜/汤羹/主食/甜品饮品/夜宵）"),
                 "keyword": prop("string", "可选，按菜名或食材关键词筛选")
